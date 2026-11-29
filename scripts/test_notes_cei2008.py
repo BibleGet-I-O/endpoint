@@ -21,6 +21,24 @@ def link(book, sel, text, part="at"):
             f'data-target="x1">{text}</a><span class="verses target hide-if-no-js" id="x1" ></span>')
 
 
+def hidden(*parts):
+    """A group of the site's labels, each part a commented-out link (book, sel, text) or a visible string."""
+    out = []
+    for p in parts:
+        out.append(p if isinstance(p, str) else
+                   f'<!--UIBHL Inizio="X_1_1"--><!--note_verses_label--><!-- {link(*p)} --><!--/UIBHL-->')
+    return '<!--UIBHG Tipo="BG"-->  ' + "".join(out) + "<!--/UIBHG-->"
+
+
+def hidden_number(code, number):
+    """A commented-out number with no link: the site's label for "v. 27", "cc. 23-27"."""
+    return f'<!--UIBHL Inizio="{code}"--><!--note_verses_label--><!-- {number} --><!--/UIBHL-->'
+
+
+def spans(n):
+    return [(r[0], r[1], n.body[r[2]:r[3]]) for r in n.refs]
+
+
 ROWS = [(1, 1, v, "", "") for v in range(1, 32)] + [(1, 2, v, "", "") for v in range(1, 26)] + [
     (23, 8, v, "", "") for v in range(1, 11)] + [
     (19, 1, 1, "", "HEBREW"), (19, 1, 1, "", "GREEK"), (19, 1, 1, "a", "GREEK"), (19, 1, 2, "", "HEBREW"),
@@ -58,13 +76,9 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(n.body, "Uno1\nDue")
         self.assertEqual(n.dropped, ["sup"])
 
-    def test_commentsAreDroppedWithTheLinksInThem(self):
-        hidden = '<!--UIBHG Tipo="BG"--><!-- ' + link("Is", "8,11-23", "8,11-23") + ' --><!--/UIBHG-->'
-        [n] = nc.parse_page(note(53, "8,11", f"<b>{hidden}La testimonianza</b>"), 29)
-        self.assertEqual(n.title, "La testimonianza")
-        self.assertEqual((n.body, n.refs), ("", []))
-        [m] = nc.parse_page(note(54, "8,11", f"Testo {hidden}fine."), 29)
-        self.assertEqual((m.body, m.refs), ("Testo fine.", []))
+    def test_markupCommentsAreDropped(self):
+        [n] = nc.parse_page(note(54, "8,11", 'Testo <!--UIBHG Tipo="BG"-->fine<!--/UIBHG--><!--EndFragment-->.'), 29)
+        self.assertEqual((n.body, n.refs), ("Testo fine.", []))
 
     def test_aCitationEndingTheBodyStaysInsideIt(self):
         [n] = nc.parse_page(note(9, "1,1", "Cfr. " + link("Gen", "1,1", "Gen 1,1 ")), 1)
@@ -74,6 +88,80 @@ class ParseTest(unittest.TestCase):
     def test_aNoteOnTwoPagesIsKeptOnce(self):
         notes = nc.collect([(1, note(5, "1,1-2,4a", "A.")), (1, note(5, "1,1-2,4a", "A.")), (1, note(6, "2,5", "B."))])
         self.assertEqual(list(notes), ["5", "6"])
+
+
+class HiddenLabelsTest(unittest.TestCase):
+    """bibbiaedu.it comments out some links: in the text they leave a gap, at a line's start a label's debris."""
+
+    def test_aHiddenCitationInTheTextIsRestored(self):
+        body = "Come in " + hidden(("Is", "41,2", "Is 41,2")) + ", e non come " + hidden(("Is", "42,1", "42,1")) + "."
+        [n] = nc.parse_page(note(1, "42,19", body), 29)
+        self.assertEqual(n.body, "Come in Is 41,2, e non come 42,1.")
+        self.assertEqual(spans(n), [("Is", "41,2", "Is 41,2"), ("Is", "42,1", "42,1")])
+
+    def test_aHiddenNumberIsRestoredAsACitationOfTheNotesBook(self):
+        body = ("(vedi " + hidden(" v. ", hidden_number("1MAC_15_27", "27")) + "); nei " +
+                hidden(" cc. ", hidden_number("CR1_23_1", "23"), "-", hidden_number("CR1_27_34", "27")) + " altro.")
+        [n] = nc.parse_page(note(2, "15,6", body), 20)
+        self.assertEqual(n.body, "(vedi v. 27); nei cc. 23-27 altro.")
+        # A verse of the chapter its label names; a number that is the chapter is the chapter.
+        self.assertEqual(spans(n), [("1Mac", "15,27", "27"), ("1Mac", "23", "23"), ("1Mac", "27", "27")])
+
+    def test_aHiddenVerseNumberedLikeItsChapterIsStillAVerse(self):
+        # "v. 15" in chapter 15: the printed "v." says verse, whatever the number.
+        body = "(vedi " + hidden(" v. ", hidden_number("GEN_15_15", "15")) + ")."
+        [n] = nc.parse_page(note(14, "15,1", body), 1)
+        self.assertEqual(spans(n), [("Gen", "15,15", "15")])
+
+    def test_theNotesOwnLabelAtTheStartIsDropped(self):
+        [n] = nc.parse_page(note(3, "1,28-2,2", hidden(("1Cr", "1,28", "1,28"), "-", ("1Cr", "2,2", "2,2")) +
+                                 " <b>Titolo</b>"), 13)
+        self.assertEqual((n.title, n.body, n.refs), ("Titolo", "", []))
+        [m] = nc.parse_page(note(4, "2,3-55", hidden(("1Cr", "2,3-55", "2,3-55")) + " Testo."), 13)
+        self.assertEqual((m.body, m.refs), ("Testo.", []))
+
+    def test_aVerseLetterAfterTheLabelGoesWithIt(self):
+        # "4,15" and "a": the label is 4,15a, not the note's own 4,15, so it stays.
+        [n] = nc.parse_page(note(11, "4,15", hidden(("Sir", "4,15", "4,15")) + "a Testo."), 28)
+        self.assertEqual((n.body, spans(n)), ("4,15a Testo.", [("Sir", "4,15", "4,15a")]))
+        label = hidden(("At", "7,55", "7,55"), "-", ("At", "8,1", "8,1"))
+        [o] = nc.parse_page(note(13, "7,55-8,1", label + "a Testo."), 51)
+        self.assertEqual((o.body, spans(o)), ("7,55-8,1a Testo.", [("At", "7,55", "7,55"), ("At", "8,1", "8,1a")]))
+        [m] = nc.parse_page(note(12, "3,17-25", hidden(("Sir", "3,17-25", "3,17-25")) + " <b>Titolo</b> <br>" +
+                                 hidden(("Sir", "3,17", "3,17")) + "c-d Testo."), 28)
+        self.assertEqual((m.body, spans(m)), ("3,17c-d Testo.", [("Sir", "3,17", "3,17c-d")]))
+
+    def test_anotherLabelAtTheStartIsRestored(self):
+        [n] = nc.parse_page(note(5, "8,11", "<b>" + hidden(("Is", "8,11-23", "8,11-23")) + "a Titolo</b>"), 29)
+        self.assertEqual(n.title, "8,11-23a Titolo")
+
+    def test_aHiddenLabelAtTheStartOfALaterLineIsRestored(self):
+        body = (hidden(("1Re", "9,26-28", "9,26-28")) + " <b>Titolo</b> <br>" + hidden(("1Re", "9,26", "9,26")) +
+                " <i>Nome</i>: testo.<br>" + hidden(("1Re", "6,14", "6,14"), "-", ("1Re", "7,1", "7,1")) + " Altro.")
+        [n] = nc.parse_page(note(6, "9,26-28", body), 11)
+        self.assertEqual(n.title, "Titolo")
+        self.assertEqual(n.body, "9,26 <i>Nome</i>: testo.\n6,14-7,1 Altro.")
+        self.assertEqual(spans(n), [("1Re", "9,26", "9,26"), ("1Re", "6,14", "6,14"), ("1Re", "7,1", "7,1")])
+
+    def test_aRangesEndAtTheStartOfALineTakesTheNotesFirstVerse(self):
+        # The site prints "-9,44" where the range starts at the note's verse, and nothing else of it.
+        body = ("<b>TITOLO</b> (<strong>" + link("1Cr", "1,1", "1,1") + "</strong><strong>-</strong><strong>" +
+                link("1Cr", "9,44", "9,44") + "</strong>) <br /> -" + link("1Cr", "9,44", "9,44") + "&nbsp;Testo.")
+        [n] = nc.parse_page(note(7, "1,1", body), 13)
+        self.assertEqual(n.body, "(<b>1,1</b><b>-</b><b>9,44</b>)\n1,1-9,44 Testo.")
+        self.assertEqual(spans(n)[-1], ("1Cr", "1,1-9,44", "1,1-9,44"))
+        [m] = nc.parse_page(note(8, "1,4", "-" + link("Dt", "4,43", "4,43") + "&nbsp;Testo."), 5)
+        self.assertEqual((m.body, spans(m)), ("1,4-4,43 Testo.", [("Dt", "1,4-4,43", "1,4-4,43")]))
+
+    def test_theRangesStartKeepsTheLetterTheNotePrintsItWith(self):
+        body = ("<b>TITOLO</b> (" + link("At", "8,1b", "8,1b") + "<strong>-</strong>" + link("At", "14,28", "14,28") +
+                ") <br /> -" + link("At", "14,28", "14,28") + " Testo.")
+        [n] = nc.parse_page(note(10, "8,1", body), 51)
+        self.assertEqual(spans(n)[-1], ("At", "8,1b-14,28", "8,1b-14,28"))
+
+    def test_aDashInsideALineIsLeftAlone(self):
+        [n] = nc.parse_page(note(9, "1,1", "Testo -" + link("Gen", "2,3", "2,3") + "."), 1)
+        self.assertEqual((n.body, spans(n)), ("Testo -2,3.", [("Gen", "2,3", "2,3")]))
 
 
 class ResolveTest(unittest.TestCase):

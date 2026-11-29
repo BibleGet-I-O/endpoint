@@ -7,6 +7,22 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Fixed: CEI 2008 notes' citations and labels hidden in HTML comments
+
+- **`notes_cei2008.py`** dropped every HTML comment, and bibbiaedu.it comments
+  out some of its own links (and a few bare numbers, "v. 27"), so the site and
+  our notes alike show a gap where the note on Is 42:19 cites Is 42:1, and
+  four empty citations in the one on At 13:47. The importer now restores them
+  as citations: 28 in 24 notes, all resolved.
+- **Labels**: a commented label repeating the note's own at the start of the
+  body is dropped, with the dash it left ("- Heading", 54 notes, whose heading
+  now becomes the title); elsewhere it is restored, like the site's intact ones
+  ("9,26 …" on a later line, 118; "4,15a …", 13). A range's end alone at a
+  line's start ("-9,44 …", 112) starts at the note's first verse, with the
+  letter the note prints it with ("1,15b"). 298 notes change; the data half
+  (`CEI2008-bibbiaedu`) is regenerated, and its one hand correction these made
+  unneeded is removed.
+
 ### Added: book introductions (`/metadata/introduction`, migration 071)
 
 - **`GET /metadata/introduction?version=NABRE&book=10`**, for the `reader` key
