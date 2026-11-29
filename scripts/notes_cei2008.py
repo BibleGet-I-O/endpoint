@@ -12,10 +12,16 @@ What it reads (design: docs/superpowers/specs/2026-11-23-footnotes-design.md, Pa
       <a href="/CEI2008/at/Sal/8/?sel=8">Sal 8</a>     a citation: the passage, and the span of the body printing it
 Each note is a footnote with no marker (CEI prints none in the line): it is anchored to the first verse of its
 range as a whole (position NULL, shown on the verse number), with the range's last verse recorded. Esther's notes
-go on the Greek text where it has the verse. HTML comments (the site's markup notes, some holding a commented-out
-link) are dropped first; a note that is all title has an empty body. Bodies keep <i> (<em>) and <b> (<strong>); <br> and paragraphs
+go on the Greek text where it has the verse. HTML comments (the site's markup notes) are dropped; a note that is all
+title has an empty body. Bodies keep <i> (<em>) and <b> (<strong>); <br> and paragraphs
 become line breaks; other tags are dropped (text kept) and reported, as are citations and ranges that do not
 resolve to a stored verse.
+
+The site comments out some of its labels (a link, or a bare number, in <!--UIBHG--> ... <!--/UIBHG-->), leaving a
+gap in the text ("see , and") or debris at a line's start ("- <b>Heading</b>"). They are put back, in the text and at
+the start of a later line, as the citations they are; at the start of the body a label that repeats the note's own
+is dropped, since the reader shows the label. A range's end alone at the start of a line ("-9,44 ...", as the site
+prints it) starts at the note's first verse, as the site's intact labels at a line's start read ("9,1-10,36 ...").
 
 Citations after "NVg (" are the Nova Vulgata's verses at its own numbers ("24,1a NVg (24,1b) aggiunge: ..."): they
 are resolved against NVBSE's rows (--nvbse-dump, the same \\copy of "NVBSE") and recorded with edition NVBSE.
@@ -51,6 +57,19 @@ TARGET_RE = re.compile(r'<span class="verses target[^"]*"[^>]*>\s*</span>')
 TITLE_RE = re.compile(r"^\s*<b>(.*?)</b>\s*", re.S)
 TOKEN_RE = re.compile(r"<(/?)(\w+)([^>]*)>|([^<]+)")
 HREF_RE = re.compile(r'href="/CEI2008/(?:at|nt)/([^/"]+)/[^"?]*\?sel=([^"]+)"')
+# The site's hidden labels: a group, a commented link in it, a commented number (its verse from the label's attribute).
+# A verse letter printed right after a group ("<!--/UIBHG-->a ...", "c-d ...") is part of its label.
+GROUP_RE = re.compile(r"<!--uibhg\b[^>]*-->(.*?)<!--/uibhg-->([a-z](?:-[a-z])?(?![\w’']))?", re.S | re.I)
+HIDDEN_LINK_RE = re.compile(r'<!--\s*(<a\b[^>]*>.*?</a>)\s*(?:<span class="verses target[^"]*"[^>]*>\s*</span>)?'
+                            r'\s*-->', re.S)
+HIDDEN_NUMBER_RE = re.compile(r'<!--UIBHL Inizio="\w+?_(\d+)_\d+\w*"[^>]*-->(?:<!--note_verses_label-->)?'
+                              r'<!--\s*(\d+(?:-\d+)?)\s*-->')
+DANGLING_RE = re.compile(r'-\s*<a\b[^>]*\?sel=[^"]*"[^>]*>\s*(\d+(?:,\d+)?[a-z]*)\s*</a>'
+                         r'(?:\s*<span class="verses target[^"]*"[^>]*>\s*</span>)?')
+LAST_LINK_RE = re.compile(r"</a>(?:\s|<!--(?:(?!-->).)*-->)*$", re.S)
+LINE_RE = re.compile(r"<br\s*/?>|<p\b[^>]*>", re.I)
+FIRST_VERSE_RE = re.compile(r"\s*(\d+,\d+[a-z]*)")
+SLUG = {number: slug for slug, number in BOOK.items()}
 KEEP = {"i": "i", "em": "i", "b": "b", "strong": "b"}
 # "24,1a NVg (24,1b) aggiunge: ...": the Nova Vulgata's reading, at the Nova Vulgata's own number. The site links
 # it as a CEI verse; it is a verse of NVBSE, read from the printed number.
@@ -130,19 +149,76 @@ def parse_body(raw):
     return body, refs, b.dropped
 
 
+def visible(s):
+    """What the site shows of a stretch of markup: no comments, no tags, spaces collapsed."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", COMMENT_RE.sub("", s)))).strip()
+
+
+def at_line_start(prefix):
+    return not visible(LINE_RE.split(COMMENT_RE.sub("", prefix))[-1])
+
+
+def citation(slug, sel, printed):
+    return f'<a href="/CEI2008/at/{slug}/?sel={sel}">{printed}</a>'
+
+
+def restore_group(inner, slug):
+    """A group of labels with its commented parts shown: a commented number becomes a citation of the note's book
+    (it prints no book), a verse of the chapter its attribute names unless it is that chapter ("cc. 23-27")."""
+    def number(m):
+        chapter, printed = m[1], m[2]
+        return citation(slug, printed if printed == chapter else f"{chapter},{printed}", printed)
+    return HIDDEN_LINK_RE.sub(r"\1", HIDDEN_NUMBER_RE.sub(number, inner))
+
+
+def range_start(label, prefix):
+    """The note's first verse, with the letter the note prints it with before ("(1,15b-3,8)" under label 1,15)."""
+    first = FIRST_VERSE_RE.match(label)
+    if not first:
+        return None
+    lettered = re.search(rf"(?<![\d,]){re.escape(first[1])}([a-z]+)\s*-", visible(prefix))
+    return first[1] + lettered[1] if lettered and not re.search(r"[a-z]$", first[1]) else first[1]
+
+
+def complete_range_ends(raw, label, slug):
+    """"-9,44" alone at the start of a line becomes "1,1-9,44", from the note's first verse, as one citation."""
+    def complete(m):
+        start = range_start(label, m.string[:m.start()])
+        if not start or not at_line_start(m.string[:m.start()]):
+            return m[0]
+        sel = f"{start}-{m[1]}"
+        return citation(slug, sel, sel)
+    return DANGLING_RE.sub(complete, raw)
+
+
+def unhide_labels(raw, label, slug):
+    """The body with the site's commented-out labels put back, or dropped where they repeat the note's own label."""
+    def group(m):
+        if not (HIDDEN_LINK_RE.search(m[1]) or HIDDEN_NUMBER_RE.search(m[1])):
+            return m[0]
+        shown, letter = restore_group(m[1], slug), m[2] or ""
+        if not visible(m.string[:m.start()]) and (visible(shown) + letter).replace(" ", "") == label.replace(" ", ""):
+            return ""
+        # The letter goes inside the label's last link, so the citation spans the label as printed.
+        last = LAST_LINK_RE.search(shown)
+        return shown[:last.start()] + letter + shown[last.start():] if letter and last else shown + letter
+    return complete_range_ends(GROUP_RE.sub(group, raw), label, slug)
+
+
 def parse_page(page, book):
     """The notes on a chapter page."""
     out = []
     for nid, label, raw in NOTE_RE.findall(page):
-        # Comments are the site's markup notes, some holding a commented-out link: never text, never a citation.
-        raw = COMMENT_RE.sub("", raw)
+        label = html.unescape(label).strip()
+        # Then the comments left are the site's markup notes: never text, never a citation.
+        raw = COMMENT_RE.sub("", unhide_labels(raw, label, SLUG.get(book, "")))
         title = None
         m = TITLE_RE.match(raw)
         if m:
             title = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", m[1]))).strip() or None
             raw = raw[m.end():]
         body, refs, dropped = parse_body(raw)
-        out.append(Note(nid, book, html.unescape(label).strip(), title, body, refs, dropped))
+        out.append(Note(nid, book, label, title, body, refs, dropped))
     return out
 
 
