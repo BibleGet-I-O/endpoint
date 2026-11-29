@@ -107,6 +107,12 @@ class HiddenLabelsTest(unittest.TestCase):
         # A verse of the chapter its label names; a number that is the chapter is the chapter.
         self.assertEqual(spans(n), [("1Mac", "15,27", "27"), ("1Mac", "23", "23"), ("1Mac", "27", "27")])
 
+    def test_aHiddenVerseNumberedLikeItsChapterIsStillAVerse(self):
+        # "v. 15" in chapter 15: the printed "v." says verse, whatever the number.
+        body = "(vedi " + hidden(" v. ", hidden_number("GEN_15_15", "15")) + ")."
+        [n] = nc.parse_page(note(14, "15,1", body), 1)
+        self.assertEqual(spans(n), [("Gen", "15,15", "15")])
+
     def test_theNotesOwnLabelAtTheStartIsDropped(self):
         [n] = nc.parse_page(note(3, "1,28-2,2", hidden(("1Cr", "1,28", "1,28"), "-", ("1Cr", "2,2", "2,2")) +
                                  " <b>Titolo</b>"), 13)

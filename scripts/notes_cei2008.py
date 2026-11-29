@@ -67,6 +67,7 @@ HIDDEN_NUMBER_RE = re.compile(r'<!--UIBHL Inizio="\w+?_(\d+)_\d+\w*"[^>]*-->(?:<
 DANGLING_RE = re.compile(r'-\s*<a\b[^>]*\?sel=[^"]*"[^>]*>\s*(\d+(?:,\d+)?[a-z]*)\s*</a>'
                          r'(?:\s*<span class="verses target[^"]*"[^>]*>\s*</span>)?')
 LAST_LINK_RE = re.compile(r"</a>(?:\s|<!--(?:(?!-->).)*-->)*$", re.S)
+CHAPTERS_RE = re.compile(r"cc?\.(?:\s|$)")
 LINE_RE = re.compile(r"<br\s*/?>|<p\b[^>]*>", re.I)
 FIRST_VERSE_RE = re.compile(r"\s*(\d+,\d+[a-z]*)")
 SLUG = {number: slug for slug, number in BOOK.items()}
@@ -164,10 +165,13 @@ def citation(slug, sel, printed):
 
 def restore_group(inner, slug):
     """A group of labels with its commented parts shown: a commented number becomes a citation of the note's book
-    (it prints no book), a verse of the chapter its attribute names unless it is that chapter ("cc. 23-27")."""
+    (it prints no book): chapters after a printed "c."/"cc." ("cc. 23-27"), else a verse of the chapter its
+    attribute names ("v. 27")."""
+    chapters = CHAPTERS_RE.match(visible(inner)) is not None
+
     def number(m):
         chapter, printed = m[1], m[2]
-        return citation(slug, printed if printed == chapter else f"{chapter},{printed}", printed)
+        return citation(slug, printed if chapters else f"{chapter},{printed}", printed)
     return HIDDEN_LINK_RE.sub(r"\1", HIDDEN_NUMBER_RE.sub(number, inner))
 
 
