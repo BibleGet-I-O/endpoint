@@ -55,6 +55,7 @@ class RouterTest extends TestCase
             'root alias of quote'  => ['', [], 'quote'],
             'quote'                => ['quote', [], 'quote'],
             'metadata collapses'   => ['metadata', ['bibleversions'], 'metadata'],
+            'statistics'           => ['statistics', [], 'statistics'],
             'search alias'         => ['search', [], 'search'],
             'search keyword'       => ['search', ['keyword'], 'search/keyword'],
             'search similar'       => ['search', ['similar', 'x'], 'search/similar'],

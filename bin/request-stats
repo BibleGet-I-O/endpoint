@@ -1,0 +1,70 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * The monthly request-statistics job on the command line, for local and staging databases (on the servers the
+ * cron calls POST /_ops/request-stats, which does the same).
+ *
+ *   php bin/request-stats status
+ *   php bin/request-stats distil [--from=YYYY-MM] [--max-months=12]   distil the complete months not yet done
+ *   php bin/request-stats purge [--retention=12]                      delete request-log rows older than N months
+ *   php bin/request-stats run [--retention=12]                        distil, then purge (what the cron does)
+ *
+ * --from only matters before the first month is distilled. Reads DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS
+ * like the API: the process environment first, then the .env* files. Not deployed (bin/ is in
+ * .github/deploy/rsync-exclude.txt). The database name is printed first; check it before a purge.
+ */
+
+declare(strict_types=1);
+
+use BibleGet\Api\Database\Connection;
+use BibleGet\Api\Services\RequestStats\RequestStatsDistiller;
+use BibleGet\Api\Util\EnvLoader;
+
+$root = dirname(__DIR__);
+require $root . '/vendor/autoload.php';
+
+EnvLoader::create($root)->safeLoad();
+
+$command = $argv[1] ?? 'status';
+$options = [];
+foreach (array_slice($argv, 2) as $arg) {
+    if (preg_match('/^--([a-z-]+)=(.+)$/', $arg, $m) === 1) {
+        $options[$m[1]] = $m[2];
+    }
+}
+
+try {
+    $pdo = Connection::getConnection();
+} catch (\Throwable $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
+}
+$dbName = $pdo->query('SELECT current_database()');
+fwrite(STDERR, 'Database: ' . ( $dbName === false ? '?' : $dbName->fetchColumn() ) . "\n");
+
+$distiller = new RequestStatsDistiller($pdo);
+$now       = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+$retention = isset($options['retention']) ? (int) $options['retention'] : RequestStatsDistiller::DEFAULT_RETENTION_MONTHS;
+
+switch ($command) {
+    case 'status':
+        echo 'last month distilled: ' . ( $distiller->lastMonth() ?? 'none' ) . "\n";
+        break;
+    case 'distil':
+    case 'run':
+        $from = isset($options['from']) ? new DateTimeImmutable($options['from'] . '-01') : null;
+        foreach ($distiller->distilPending($now, (int) ( $options['max-months'] ?? 12 ), $from) as $m) {
+            printf("%s: %d requests, %d queries understood, %d not\n", $m['month'], $m['requests'], $m['parsed'], $m['unparsed']);
+        }
+        if ($command === 'distil') {
+            break;
+        }
+        // no break: run purges too
+    case 'purge':
+        printf("purged %d request-log rows older than %d months\n", $distiller->purge($now, $retention), $retention);
+        break;
+    default:
+        fwrite(STDERR, "Unknown command: $command (status | distil | purge | run)\n");
+        exit(2);
+}

@@ -12,10 +12,12 @@ use BibleGet\Api\Handlers\Admin\StatsHandler;
 use BibleGet\Api\Handlers\Admin\VersionAdminHandler;
 use BibleGet\Api\Handlers\ApplicationsHandler;
 use BibleGet\Api\Handlers\Ops\MigrateHandler;
+use BibleGet\Api\Handlers\Ops\RequestStatsHandler;
 use BibleGet\Api\Handlers\Review\ReviewHandler;
 use BibleGet\Api\Handlers\InstallationsHandler;
 use BibleGet\Api\Handlers\QuoteHandler;
 use BibleGet\Api\Handlers\MetadataHandler;
+use BibleGet\Api\Handlers\StatisticsHandler;
 use BibleGet\Api\Handlers\HybridSearchHandler;
 use BibleGet\Api\Handlers\KeywordSearchHandler;
 use BibleGet\Api\Handlers\SearchHandler;
@@ -184,6 +186,7 @@ class Router
         return match ($route) {
             '', 'quote' => 'quote',
             'metadata'  => 'metadata',
+            'statistics' => 'statistics',
             'search'    => self::searchRouteName($pathParts[0] ?? ''),
             default     => null,
         };
@@ -224,6 +227,7 @@ class Router
         return match ($route) {
             '', 'quote'    => new QuoteHandler($this->psr17Factory, $pathParts),
             'metadata'     => new MetadataHandler($this->psr17Factory, $pathParts),
+            'statistics'   => new StatisticsHandler($this->psr17Factory, $pathParts),
             // No CredentialMiddleware: the handler validates the client key or installation token itself.
             'installations' => new InstallationsHandler($this->psr17Factory, $pathParts),
             // Developer routes: a Zitadel access token in Authorization: Bearer, never an X-Api-Key credential.
@@ -236,6 +240,8 @@ class Router
             '_ops'         => match ($pathParts) {
                 ['migrate']           => new MigrateHandler(false),
                 ['migrate', 'status'] => new MigrateHandler(true),
+                ['request-stats']     => new RequestStatsHandler(false),
+                ['request-stats', 'status'] => new RequestStatsHandler(true),
                 default               => $this->createNotFoundHandler(),
             },
             'search'       => $this->createSearchHandler($pathParts),

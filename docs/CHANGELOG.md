@@ -7,6 +7,29 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Added: request statistics distilled from the log, kept after the log is purged
+
+- **Migration 074** adds `stats_*` tables: requests per month, source and application (`stats_requests_monthly`),
+  per quarter hour (`stats_quarter_hourly`), hits per verse, year, edition, source and application
+  (`stats_verse_yearly`), requests per registered domain (`stats_domains_yearly`), and per country for the imported
+  v3 history (`stats_countries_monthly`). None holds a query, IP address, header or per-request row.
+- **Sources**: `client` (a developer project or a plugin installation), `reader` (an `is_system` application: the
+  website's own reader and read keys, which show whole chapters of every edition and so are not "quoting"),
+  `anonymous` (no credential) and `probe` (uptime monitors, imported v3 history only). The verse rankings and request
+  counts of `/statistics` leave out `reader` and `probe`. A verse counts when asked for by number (a single verse or a
+  range), not as part of a whole chapter.
+- **`RequestStatsDistiller`** distils each complete month once (`stats_state.last_month` moves in the month's own
+  transaction) and then purges `requests_log__YYYY` rows older than 12 months (`REQUEST_LOG_RETENTION_MONTHS`), never
+  those of a month not yet distilled. `SqlQueryParser` reads the reference back from the logged SQL: every shape v3 and
+  v4 emitted, and anything else (a hand-made request, an injection attempt) is counted as unparsed, not guessed.
+- **`POST /_ops/request-stats`** (deploy token, like `/_ops/migrate`) runs it for the server's monthly cron;
+  `GET /_ops/request-stats/status` reports the last month. `bin/request-stats` does the same by hand.
+- **`GET /statistics`** (an API key, like the other data routes) returns the aggregates for the website's statistics
+  page: requests per month (and the reader's apart), the last seven days per quarter hour, the most quoted verses of
+  all time and per year, editions, countries (v3 history) and the community's size. Documented in `openapi.json`.
+- **`scripts/import-v3-stats.php`** loads the statistics distilled from v3's log into a v4 database, so the series
+  continue across the cutover without importing v3's log itself (which holds IPs and geolocation).
+
 ### Fixed: CEI 2008 notes' citations and labels hidden in HTML comments
 
 - **`notes_cei2008.py`** dropped every HTML comment, and bibbiaedu.it comments

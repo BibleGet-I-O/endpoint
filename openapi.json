@@ -1051,6 +1051,73 @@
                 ]
             }
         },
+        "/statistics": {
+            "get": {
+                "summary": "How the API is used",
+                "description": "Usage statistics distilled from the request log, for the website's statistics page: requests over time, the most quoted verses (all time and per year), editions, and the community. Real use only: the website's own reader keys and uptime probes are left out of the verse rankings and request counts. Updated monthly. Needs an API key like the other data routes.",
+                "operationId": "getStatistics",
+                "tags": [
+                    "MetadataAPI"
+                ],
+                "parameters": [
+                    {
+                        "name": "top",
+                        "in": "query",
+                        "required": false,
+                        "description": "How many verses (and countries) to list, 1-50.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50,
+                            "default": 10
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The statistics",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Statistics"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/RateLimitLimit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/RateLimitRemaining"
+                            },
+                            "X-RateLimit-Reset": {
+                                "$ref": "#/components/headers/RateLimitReset"
+                            },
+                            "X-BibleGet-Version": {
+                                "$ref": "#/components/headers/ApiVersion"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The top parameter is not a number from 1 to 50."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "405": {
+                        "description": "Method not allowed. Only `GET` is."
+                    }
+                },
+                "security": [
+                    {
+                        "ApiKey": []
+                    }
+                ]
+            }
+        },
         "/search": {
             "get": {
                 "summary": "Search for Bible verses that contain a given keyword",
@@ -20233,6 +20300,155 @@
                     "uncertain",
                     "verse_count"
                 ]
+            },
+            "StatisticsVerse": {
+                "type": "object",
+                "required": [
+                    "book",
+                    "chapter",
+                    "verse",
+                    "hits"
+                ],
+                "properties": {
+                    "book": {
+                        "type": "integer",
+                        "description": "Universal book number (1-73); names come from `/metadata/biblebooks`."
+                    },
+                    "chapter": {
+                        "type": "integer"
+                    },
+                    "verse": {
+                        "type": "integer"
+                    },
+                    "hits": {
+                        "type": "integer",
+                        "description": "Times the verse was asked for by number (a single verse or a range), not as part of a whole chapter."
+                    }
+                }
+            },
+            "Statistics": {
+                "type": "object",
+                "required": [
+                    "requests",
+                    "verses",
+                    "editions",
+                    "countries",
+                    "community"
+                ],
+                "properties": {
+                    "info": {
+                        "type": "object",
+                        "properties": {
+                            "ENDPOINT_VERSION": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "requests": {
+                        "type": "object",
+                        "properties": {
+                            "monthly": {
+                                "type": "array",
+                                "description": "Requests per month since the first logged. `requests` is real use (developer projects, plugin installations, anonymous); `reader` is the website's own reader and read keys, counted apart (v4 only).",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "month": {
+                                            "type": "string",
+                                            "example": "2026-01"
+                                        },
+                                        "requests": {
+                                            "type": "integer"
+                                        },
+                                        "reader": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            },
+                            "quarter_hourly": {
+                                "type": "array",
+                                "description": "Real-use requests per quarter hour over the seven days up to the newest sample.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "ts": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        "requests": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "verses": {
+                        "type": "object",
+                        "properties": {
+                            "all_time": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/StatisticsVerse"
+                                }
+                            },
+                            "by_year": {
+                                "type": "object",
+                                "description": "Year => the most quoted verses of that year.",
+                                "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/StatisticsVerse"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "editions": {
+                        "type": "array",
+                        "description": "Verses asked for by number, per edition, all time.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "version": {
+                                    "type": "string"
+                                },
+                                "verses": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    },
+                    "countries": {
+                        "type": "array",
+                        "description": "Requests per country, all time. Only the imported v3 history has any: v4 stores no geolocation.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "country": {
+                                    "type": "string"
+                                },
+                                "requests": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    },
+                    "community": {
+                        "type": "object",
+                        "properties": {
+                            "applications": {
+                                "type": "integer",
+                                "description": "Approved developer projects."
+                            },
+                            "installations_active_30d": {
+                                "type": "integer",
+                                "description": "Plugin installations seen in the last 30 days."
+                            }
+                        }
+                    }
+                }
             }
         },
         "parameters": {
