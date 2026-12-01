@@ -353,6 +353,42 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
         );
     }
 
+    /**
+     * An edition with an empty table has no chapters, unlike one with no table. In an edition with no table, a
+     * book, chapter or verse number past 176 is no verse: one could not even be stored (SMALLINT) and would stop
+     * the month from being distilled.
+     */
+    public function testAnEmptyTableAndNumbersPastAnyBible(): void
+    {
+        $pdo = $this->getConnection();
+        $pdo->exec('DELETE FROM requests_log__2026');
+        $pdo->exec('DROP TABLE IF EXISTS "ZZEMPTY"');
+        $pdo->exec('CREATE TABLE "ZZEMPTY" (book INT, chapter INT, verse INT)');
+        try {
+            $q = static fn (string $version, int $book, string $where): string
+                => "SELECT * FROM \"$version\" WHERE book = $book AND $where ORDER BY sort_order";
+            $this->log('2026-02-04 09:00:00', $q('ZZEMPTY', 1, '( chapter = 1 AND verse = 1 )'), 'project', $this->clientKey);
+            $this->log('2026-02-04 09:01:00', $q('NOSUCH', 2, '( chapter = 1 AND verse = 40000 )'), 'project', $this->clientKey);
+            $this->log('2026-02-04 09:02:00', $q('NOSUCH', 2, '( chapter = 1 AND verse >= 170 AND verse <= 177 )'), 'project', $this->clientKey);
+            $this->log('2026-02-04 09:03:00', $q('NOSUCH', 2, '( chapter = 40000 AND verse = 1 )'), 'project', $this->clientKey);
+            $this->log('2026-02-04 09:04:00', $q('NOSUCH', 40000, '( chapter = 1 AND verse = 1 )'), 'project', $this->clientKey);
+            $this->log('2026-02-04 09:05:00', $q('NOSUCH', 2, '( chapter = 1 AND verse >= 175 AND verse <= 176 )'), 'project', $this->clientKey);
+
+            $done = ( new RequestStatsDistiller($pdo) )->distilPending(new \DateTimeImmutable('2026-03-10'), 12, new \DateTimeImmutable('2026-02-01'));
+            self::assertSame([['month' => '2026-02-01', 'requests' => 6, 'parsed' => 6, 'unparsed' => 0]], $done);
+            self::assertEquals(
+                [
+                    ['version' => 'NOSUCH', 'chapter' => 1, 'verse' => 0, 'explicit_hits' => 2, 'chapter_hits' => 0],
+                    ['version' => 'NOSUCH', 'chapter' => 1, 'verse' => 175, 'explicit_hits' => 1, 'chapter_hits' => 0],
+                    ['version' => 'NOSUCH', 'chapter' => 1, 'verse' => 176, 'explicit_hits' => 1, 'chapter_hits' => 0],
+                ],
+                $this->rows('SELECT version, chapter, verse, explicit_hits, chapter_hits FROM stats_verse_yearly ORDER BY version, chapter, verse')
+            );
+        } finally {
+            $pdo->exec('DROP TABLE IF EXISTS "ZZEMPTY"');
+        }
+    }
+
     public function testAWholeChapterAtTheEdgeOfAVerseSpanIsAChapterHit(): void
     {
         $this->getConnection()->exec('DELETE FROM requests_log__2026');

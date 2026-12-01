@@ -36,10 +36,14 @@ class RequestStatsDistiller
 
     private const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
-    /** The longest range kept verse by verse when the edition's chapter sizes are unknown (the longest psalm: 176). */
-    private const MAX_UNSIZED_RANGE = 176;
+    /**
+     * The highest book, chapter or verse number kept when an edition's table is gone and its sizes are unknown: no
+     * edition numbers past the 176th verse of Psalm 119. A larger number (a typo or a probe) is no verse, and could
+     * not be stored (the columns are SMALLINT).
+     */
+    private const MAX_UNSIZED_NUMBER = 176;
 
-    /** @var array<string, array<string, int>> edition => "book:chapter" => number of verses; empty when the edition has no table */
+    /** @var array<string, array<string, int>|null> edition => "book:chapter" => number of verses; null when the edition has no table */
     private array $chapterSizes = [];
 
     public function __construct(private readonly \PDO $db)
@@ -278,9 +282,12 @@ class RequestStatsDistiller
     {
         $sizes = $this->sizesOf($query->version);
         foreach ($query->segments as $i => [$chapter, $first, $last]) {
-            $max  = $sizes[$query->book . ':' . $chapter] ?? null;
+            if ($sizes === null && max($query->book, $chapter) > self::MAX_UNSIZED_NUMBER) {
+                continue;
+            }
+            $max  = $sizes === null ? null : $sizes[$query->book . ':' . $chapter] ?? null;
             $kind = $query->isExplicit($i) ? 0 : 1;
-            foreach (self::verses($max, $sizes !== [], $first, $last) as $verse) {
+            foreach (self::verses($max, $sizes !== null, $first, $last) as $verse) {
                 $key                = implode('|', [$source, $application, $query->version, $query->book, $chapter, $verse]);
                 $hits[$key]       ??= [0, 0];
                 $hits[$key][$kind] += $weight;
@@ -290,16 +297,17 @@ class RequestStatsDistiller
 
     /**
      * The verses a segment covers. In an edition whose table is gone the chapter's size is unknown: a range with
-     * both bounds (at most MAX_UNSIZED_RANGE verses) keeps its numbers, and verse 0 stands for anything else (a
-     * whole chapter, or a range open at one end). In an edition that has a table, a chapter it does not have, or a
-     * range that starts past the chapter's last verse, covers none (a typo or a probe, not a verse to rank).
+     * both bounds, up to verse MAX_UNSIZED_NUMBER, keeps its numbers, and verse 0 stands for anything else (a whole
+     * chapter, or a range open at one end). In an edition that has a table (even an empty one), a chapter it does
+     * not have, or a range that starts past the chapter's last verse, covers none (a typo or a probe, not a verse
+     * to rank).
      *
      * @return list<int>
      */
     private static function verses(?int $max, bool $sized, ?int $first, ?int $last): array
     {
         if (!$sized) {
-            return $first !== null && $last !== null && $first >= 1 && $last >= $first && $last - $first < self::MAX_UNSIZED_RANGE
+            return $first !== null && $last !== null && $first >= 1 && $last >= $first && $last <= self::MAX_UNSIZED_NUMBER
                 ? range($first, $last)
                 : [0];
         }
@@ -332,21 +340,22 @@ class RequestStatsDistiller
     }
 
     /**
-     * An edition's verses per chapter; empty when the edition has no table (it was removed, or the name is not one).
+     * An edition's verses per chapter; null when the edition has no table (it was removed, or the name is not one).
      *
-     * @return array<string, int>
+     * @return array<string, int>|null
      */
-    private function sizesOf(string $version): array
+    private function sizesOf(string $version): ?array
     {
-        if (isset($this->chapterSizes[$version])) {
+        if (array_key_exists($version, $this->chapterSizes)) {
             return $this->chapterSizes[$version];
         }
+        if (preg_match('/^[A-Z0-9_]+$/', $version) !== 1 || !$this->tableExists($version)) {
+            return $this->chapterSizes[$version] = null;
+        }
         $sizes = [];
-        if (preg_match('/^[A-Z0-9_]+$/', $version) === 1 && $this->tableExists($version)) {
-            $rows = $this->db->query("SELECT book, chapter, max(verse) AS n FROM \"$version\" GROUP BY book, chapter");
-            foreach ($rows === false ? [] : Cast::rows($rows->fetchAll()) as $r) {
-                $sizes[Cast::int($r['book']) . ':' . Cast::int($r['chapter'])] = Cast::int($r['n']);
-            }
+        $rows  = $this->db->query("SELECT book, chapter, max(verse) AS n FROM \"$version\" GROUP BY book, chapter");
+        foreach ($rows === false ? [] : Cast::rows($rows->fetchAll()) as $r) {
+            $sizes[Cast::int($r['book']) . ':' . Cast::int($r['chapter'])] = Cast::int($r['n']);
         }
         return $this->chapterSizes[$version] = $sizes;
     }
