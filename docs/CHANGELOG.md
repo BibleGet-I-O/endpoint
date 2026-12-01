@@ -24,8 +24,9 @@ Deprecated / Fixed / Removed / Security where applicable.
   the last distilled, or before the first (anonymous requests only, before the first credentialed one), is kept. A
   month is written in one REPEATABLE READ transaction under an advisory lock, so its totals agree with each other. `SqlQueryParser` reads the reference back from the logged SQL: every shape v3 and
   v4 emitted, and anything else (a hand-made request, an injection attempt) is counted as unparsed, not guessed.
-- **`POST /_ops/request-stats`** (deploy token, like `/_ops/migrate`) runs it for the server's monthly cron;
-  `GET /_ops/request-stats/status` reports the last month. `bin/request-stats` does the same by hand.
+- **`bin/request-stats run`** is the server's monthly cron (deployed; `bin/.htaccess` denies `bin/` to the web, and
+  `bin/doctrine-migrations` stays undeployed). **`POST /_ops/request-stats`** (deploy token, like `/_ops/migrate`)
+  does the same over HTTP; `GET /_ops/request-stats/status` reports the last month.
 - **`GET /statistics`** (an API key, like the other data routes) returns the aggregates for the website's statistics
   page: requests per month (and the reader's apart), requests per quarter hour over the seven days up to the latest
   quarter hour stored (months are distilled once complete, and only quarter hours with requests are stored, so how

@@ -35,7 +35,8 @@ docs/
 services/
 scripts/
 # bin/doctrine-migrations is the local runner; the servers migrate through POST /_ops/migrate.
-/bin/
+# bin/request-stats is deployed: the server's monthly cron runs it (bin/.htaccess keeps bin/ off the web).
+/bin/doctrine-migrations
 
 # --- Build / dev configuration that has no runtime role ---
 phpcs.xml

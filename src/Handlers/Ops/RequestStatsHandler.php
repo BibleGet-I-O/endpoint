@@ -12,8 +12,9 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * The monthly statistics job, for the server's cron (bin/ is not deployed, and the deploy user cannot reach the
- * database over SSH; the PHP serving the API already has its credentials).
+ * The monthly statistics job over HTTP, for a caller that cannot run PHP on the server (the deploy user cannot
+ * reach the database over SSH; the PHP serving the API already has its credentials). The server's cron runs the
+ * same job with the deployed bin/request-stats.
  *
  *   POST /_ops/request-stats?months=<n>&retention=<months>
  *        distils the complete months not yet distilled (at most `months`, default 12), then purges request-log

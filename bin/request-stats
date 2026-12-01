@@ -2,8 +2,9 @@
 <?php
 
 /**
- * The monthly request-statistics job on the command line, for local and staging databases (on the servers the
- * cron calls POST /_ops/request-stats, which does the same).
+ * The monthly request-statistics job on the command line. The server's monthly cron runs `run` from the
+ * deployed tree, as a user that can read its .env file (POST /_ops/request-stats does the same over HTTP);
+ * by hand it serves local and staging databases.
  *
  *   php bin/request-stats status
  *   php bin/request-stats distil [--from=YYYY-MM] [--max-months=12]   distil the complete months not yet done
@@ -12,8 +13,8 @@
  *
  * N defaults to REQUEST_LOG_RETENTION_MONTHS, else 12, as for POST /_ops/request-stats.
  * --from only matters before the first month is distilled. Reads DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS
- * like the API: the process environment first, then the .env* files. Not deployed (bin/ is in
- * .github/deploy/rsync-exclude.txt). The database name is printed first; check it before a purge.
+ * like the API: the process environment first, then the .env* files. Deployed, unlike bin/doctrine-migrations;
+ * bin/.htaccess denies bin/ to the web. The database name is printed first; check it before a purge.
  */
 
 declare(strict_types=1);
