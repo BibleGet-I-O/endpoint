@@ -30,7 +30,7 @@ EnvLoader::create($root)->safeLoad();
 $command = $argv[1] ?? 'status';
 $options = [];
 foreach (array_slice($argv, 2) as $arg) {
-    if (preg_match('/^--([a-z-]+)=(.+)$/', $arg, $m) === 1) {
+    if (preg_match('/^--([a-z-]+)=(.*)$/', $arg, $m) === 1) {
         $options[$m[1]] = $m[2];
     }
 }
@@ -48,6 +48,10 @@ $positive  = static function (string $name, int $default) use ($options): int {
 };
 $retention = $positive('retention', RequestStatsDistiller::configuredRetention());
 $maxMonths = $positive('max-months', 12);
+if (isset($options['from']) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $options['from']) !== 1) {
+    fwrite(STDERR, "--from must be a month, YYYY-MM.\n");
+    exit(2);
+}
 
 try {
     $pdo = Connection::getConnection();

@@ -19,8 +19,10 @@ Deprecated / Fixed / Removed / Security where applicable.
   counts of `/statistics` leave out `reader` and `probe`. A verse counts when asked for by number (a single verse or a
   range), not as part of a whole chapter.
 - **`RequestStatsDistiller`** distils each complete month once (`stats_state.last_month` moves in the month's own
-  transaction) and then purges `requests_log__YYYY` rows older than 12 months (`REQUEST_LOG_RETENTION_MONTHS`), never
-  those of a month not yet distilled. `SqlQueryParser` reads the reference back from the logged SQL: every shape v3 and
+  transaction) and then purges `requests_log__YYYY` rows older than 12 months (`REQUEST_LOG_RETENTION_MONTHS`), only
+  in the months the statistics cover (from the first month distilled to the last, or the v3 import's): a month after
+  the last distilled, or before the first (anonymous requests only, before the first credentialed one), is kept. A
+  month is written in one REPEATABLE READ transaction under an advisory lock, so its totals agree with each other. `SqlQueryParser` reads the reference back from the logged SQL: every shape v3 and
   v4 emitted, and anything else (a hand-made request, an injection attempt) is counted as unparsed, not guessed.
 - **`POST /_ops/request-stats`** (deploy token, like `/_ops/migrate`) runs it for the server's monthly cron;
   `GET /_ops/request-stats/status` reports the last month. `bin/request-stats` does the same by hand.

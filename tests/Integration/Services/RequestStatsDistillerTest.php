@@ -192,17 +192,27 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
     }
 
     /**
-     * The CLI refuses a retention or a month count that is not a whole number of at least 1, with exit code 2,
-     * before it connects to the database.
+     * The CLI refuses a retention or a month count that is not a whole number of at least 1 (or is empty), or a
+     * --from that is not a month, with exit code 2, before it connects to the database.
      */
     public function testTheCliRefusesABadRetention(): void
     {
-        foreach (['purge --retention=abc', 'purge --retention=0', 'run --retention=-3', 'distil --max-months=abc'] as $args) {
+        $refusals = [
+            'purge --retention=abc'   => 'must be a whole number of at least 1',
+            'purge --retention=0'     => 'must be a whole number of at least 1',
+            'purge --retention='      => 'must be a whole number of at least 1',
+            'run --retention=-3'      => 'must be a whole number of at least 1',
+            'distil --max-months=abc' => 'must be a whole number of at least 1',
+            'distil --max-months='    => 'must be a whole number of at least 1',
+            'distil --from='          => 'must be a month',
+            'distil --from=2026-13'   => 'must be a month',
+        ];
+        foreach ($refusals as $args => $message) {
             $out  = [];
             $code = 0;
             exec(PHP_BINARY . ' ' . escapeshellarg(dirname(__DIR__, 3) . '/bin/request-stats') . ' ' . $args . ' 2>&1', $out, $code);
             self::assertSame(2, $code, $args . ': ' . implode("\n", $out));
-            self::assertStringContainsString('must be a whole number of at least 1', implode("\n", $out), $args);
+            self::assertStringContainsString($message, implode("\n", $out), $args);
         }
         self::assertEquals(6, $this->rows('SELECT count(*) AS n FROM requests_log__2026')[0]['n']);
     }
@@ -223,6 +233,38 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
         // February goes, March (not distilled) stays.
         self::assertSame(6, $distiller->purge(new \DateTimeImmutable('2027-06-01'), 12));
         self::assertEquals(1, $this->rows('SELECT count(*) AS n FROM requests_log__2026')[0]['n']);
+    }
+
+    /**
+     * The distiller starts at the first credentialed month: an earlier month of anonymous requests only was never
+     * distilled, so it is kept, unless the v3 import covers it.
+     */
+    public function testPurgeKeepsTheMonthsBeforeTheFirstDistilled(): void
+    {
+        $this->log('2026-01-15 09:00:00', 'garbage', null, null);
+        $distiller = new RequestStatsDistiller($this->getConnection());
+        $done      = $distiller->distilPending(new \DateTimeImmutable('2026-03-10 00:00:00'));
+        self::assertSame(['2026-02-01'], array_column($done, 'month'));
+
+        self::assertSame(6, $distiller->purge(new \DateTimeImmutable('2027-06-01'), 12));
+        self::assertEquals(
+            [['t' => '2026-01-15 09:00:00']],
+            $this->rows("SELECT to_char(\"WHO_WHEN\", 'YYYY-MM-DD HH24:MI:SS') AS t FROM requests_log__2026")
+        );
+
+        $this->getConnection()->exec("INSERT INTO stats_state (k, v) VALUES ('" . RequestStatsDistiller::V3_LAST_MONTH . "', '2026-01-01')");
+        self::assertSame(1, $distiller->purge(new \DateTimeImmutable('2027-06-01'), 12));
+    }
+
+    /** A month's lock is released whether the month is written or skipped. */
+    public function testTheWriteLockIsReleased(): void
+    {
+        $distiller = new RequestStatsDistiller($this->getConnection());
+        $distiller->distilMonth(new \DateTimeImmutable('2026-02-01'));
+        self::assertNull($distiller->distilMonth(new \DateTimeImmutable('2026-02-01')));
+        $held = $this->rows("SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()");
+        self::assertEquals(0, $held[0]['n']);
+        self::assertFalse($this->getConnection()->inTransaction());
     }
 
     private static function ref(string $where): string

@@ -24,7 +24,14 @@ class RequestStatsDistiller
     /** stats_state key: the last month the v3 import covers (YYYY-MM-01). */
     public const V3_LAST_MONTH = 'v3_last_month';
 
-    /** The transaction-level advisory lock that serializes the writing of months (and the v3 import). */
+    /** stats_state key: the first month the distiller wrote (YYYY-MM-01); the log before it is not purged. */
+    public const FIRST_MONTH = 'first_month';
+
+    /**
+     * The advisory lock that serializes the writing of months and the v3 import. The distiller holds it at
+     * session level around each month's transaction (taken before the REPEATABLE READ snapshot, so the month's
+     * checks see what the previous holder committed); the import holds it for its transaction.
+     */
     public const WRITE_LOCK = "hashtext('bibleget.request-stats.write')";
 
     private const NIL_UUID = '00000000-0000-0000-0000-000000000000';
@@ -88,7 +95,7 @@ class RequestStatsDistiller
 
     /**
      * Distils one month, or does nothing and returns null when the month is already distilled or belongs to the
-     * v3 import. The check runs under the write lock inside the month's transaction, so two overlapping runs (the
+     * v3 import. The check runs under the write lock, in the month's transaction, so two overlapping runs (the
      * monthly cron and bin/request-stats) cannot count a month twice.
      *
      * @return array{month: string, requests: int, parsed: int, unparsed: int}|null
@@ -97,50 +104,74 @@ class RequestStatsDistiller
     {
         $from = self::monthStart($month);
         $to   = $from->modify('+1 month');
+
+        $this->db->query('SELECT pg_advisory_lock(' . self::WRITE_LOCK . ')');
+        try {
+            $this->db->beginTransaction();
+            try {
+                // One snapshot for every statement: the monthly, domain and verse totals see the same credentials
+                $this->db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+                $result = $this->writeMonth($from, $to);
+                if ($result === null) {
+                    $this->db->rollBack();
+                } else {
+                    $this->db->commit();
+                }
+            } catch (\Throwable $e) {
+                $this->db->rollBack();
+                throw $e;
+            }
+        } finally {
+            $this->db->query('SELECT pg_advisory_unlock(' . self::WRITE_LOCK . ')');
+        }
+        return $result;
+    }
+
+    /**
+     * The writes of distilMonth, inside its transaction; null, writing nothing, when the month is already owned.
+     *
+     * @return array{month: string, requests: int, parsed: int, unparsed: int}|null
+     */
+    private function writeMonth(\DateTimeImmutable $from, \DateTimeImmutable $to): ?array
+    {
         $log  = $this->classifiedLog($from, $to);
         $day  = $from->format('Y-m-d');
-
-        $this->db->beginTransaction();
-        try {
-            $this->db->query('SELECT pg_advisory_xact_lock(' . self::WRITE_LOCK . ')');
-            foreach (['last_month', self::V3_LAST_MONTH] as $key) {
-                $owned = $this->state($key);
-                if ($owned !== null && $owned >= $day) {
-                    $this->db->rollBack();
-                    return null;
-                }
+        $last = $this->lastMonth();
+        foreach ([$last, $this->state(self::V3_LAST_MONTH)] as $owned) {
+            if ($owned !== null && $owned >= $day) {
+                return null;
             }
-            $this->db->exec("DELETE FROM stats_requests_monthly WHERE month = '$day'");
-            $this->db->exec(
-                "INSERT INTO stats_requests_monthly (month, source, application_id, client, requests)
-                 $log SELECT DATE '$day', source, application_id, client, count(*) FROM classified GROUP BY 2, 3, 4"
-            );
-            $this->db->exec("DELETE FROM stats_quarter_hourly WHERE ts >= '{$from->format('Y-m-d')}' AND ts < '{$to->format('Y-m-d')}'");
-            $this->db->exec(
-                "INSERT INTO stats_quarter_hourly (ts, source, requests)
-                 $log SELECT date_bin('15 minutes', ts, TIMESTAMP '2000-01-01'), source, count(*) FROM classified GROUP BY 1, 2"
-            );
-            $this->db->exec(
-                "INSERT INTO stats_domains_yearly (year, application_id, domain, requests)
-                 $log SELECT {$from->format('Y')}, application_id, domain, count(*) FROM classified
-                 WHERE domain <> '' AND source <> 'anonymous' GROUP BY 2, 3
-                 ON CONFLICT (year, application_id, domain) DO UPDATE SET requests = stats_domains_yearly.requests + EXCLUDED.requests"
-            );
-            [$total, $parsed] = $this->distilVerses($log, (int) $from->format('Y'));
-            $stmt             = $this->db->prepare(
-                "INSERT INTO stats_state (k, v) VALUES ('last_month', ?) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v"
-            );
-            $stmt->execute([$day]);
-            $this->db->commit();
-        } catch (\Throwable $e) {
-            $this->db->rollBack();
-            throw $e;
         }
+        if ($last === null) {
+            $this->db->prepare("INSERT INTO stats_state (k, v) VALUES ('" . self::FIRST_MONTH . "', ?) ON CONFLICT (k) DO NOTHING")
+                ->execute([$day]);
+        }
+        $this->db->exec("DELETE FROM stats_requests_monthly WHERE month = '$day'");
+        $this->db->exec(
+            "INSERT INTO stats_requests_monthly (month, source, application_id, client, requests)
+             $log SELECT DATE '$day', source, application_id, client, count(*) FROM classified GROUP BY 2, 3, 4"
+        );
+        $this->db->exec("DELETE FROM stats_quarter_hourly WHERE ts >= '$day' AND ts < '{$to->format('Y-m-d')}'");
+        $this->db->exec(
+            "INSERT INTO stats_quarter_hourly (ts, source, requests)
+             $log SELECT date_bin('15 minutes', ts, TIMESTAMP '2000-01-01'), source, count(*) FROM classified GROUP BY 1, 2"
+        );
+        $this->db->exec(
+            "INSERT INTO stats_domains_yearly (year, application_id, domain, requests)
+             $log SELECT {$from->format('Y')}, application_id, domain, count(*) FROM classified
+             WHERE domain <> '' AND source <> 'anonymous' GROUP BY 2, 3
+             ON CONFLICT (year, application_id, domain) DO UPDATE SET requests = stats_domains_yearly.requests + EXCLUDED.requests"
+        );
+        [$total, $parsed] = $this->distilVerses($log, (int) $from->format('Y'));
+        $this->db->prepare("INSERT INTO stats_state (k, v) VALUES ('last_month', ?) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v")
+            ->execute([$day]);
         return ['month' => $day, 'requests' => $total, 'parsed' => $parsed, 'unparsed' => $total - $parsed];
     }
 
     /**
-     * Deletes log rows older than the retention, but never those of a month not yet distilled.
+     * Deletes log rows older than the retention, but only those of months the statistics cover: from the first
+     * month distilled to the last, or up to the end of the v3 import. A month before the first one distilled (one
+     * of anonymous requests only, before the first credentialed request) or after the last is kept.
      *
      * @return int rows deleted
      * @throws \InvalidArgumentException when the retention is under a month (it would delete every distilled month)
@@ -157,11 +188,17 @@ class RequestStatsDistiller
         $distilledUntil = self::monthStart(new \DateTimeImmutable($last))->modify('+1 month');
         $byRetention    = $now->modify("-$retentionMonths months");
         $cutoff         = min($byRetention, $distilledUntil)->format('Y-m-d H:i:s');
-        $deleted        = 0;
+        $covered        = "\"WHO_WHEN\" >= '" . ( $this->state(self::FIRST_MONTH) ?? $last ) . "'";
+        $v3             = $this->state(self::V3_LAST_MONTH);
+        if ($v3 !== null) {
+            $v3Until  = self::monthStart(new \DateTimeImmutable($v3))->modify('+1 month')->format('Y-m-d');
+            $covered .= " OR \"WHO_WHEN\" < '$v3Until'";
+        }
+        $deleted = 0;
         foreach ($this->logTables() as $table) {
             do {
                 $n        = $this->db->exec(
-                    "DELETE FROM \"$table\" WHERE ctid IN (SELECT ctid FROM \"$table\" WHERE \"WHO_WHEN\" < '$cutoff' LIMIT 10000)"
+                    "DELETE FROM \"$table\" WHERE ctid IN (SELECT ctid FROM \"$table\" WHERE \"WHO_WHEN\" < '$cutoff' AND ($covered) LIMIT 10000)"
                 );
                 $n        = $n === false ? 0 : $n;
                 $deleted += $n;
