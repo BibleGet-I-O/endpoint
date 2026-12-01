@@ -101,9 +101,10 @@ class RequestStatsDistiller
     }
 
     /**
-     * Distils one month, or does nothing and returns null when the month is already distilled or belongs to the
-     * v3 import. The check runs under the write lock, in the month's transaction, so two overlapping runs (the
-     * monthly cron and bin/request-stats) cannot count a month twice.
+     * Distils one month, or does nothing and returns null when the month is already distilled, belongs to the v3
+     * import, or is not the month after the last one distilled (the distilled months stay contiguous). The check
+     * runs under the write lock, in the month's transaction, so two overlapping runs (the monthly cron and
+     * bin/request-stats) cannot count a month twice or leave a gap.
      *
      * @return array{month: string, requests: int, parsed: int, unparsed: int}|null
      */
@@ -135,7 +136,8 @@ class RequestStatsDistiller
     }
 
     /**
-     * The writes of distilMonth, inside its transaction; null, writing nothing, when the month is already owned.
+     * The writes of distilMonth, inside its transaction; null, writing nothing, when the month is already owned
+     * or is not the one after the last month distilled.
      *
      * @return array{month: string, requests: int, parsed: int, unparsed: int}|null
      */
@@ -148,6 +150,11 @@ class RequestStatsDistiller
             if ($owned !== null && $owned >= $day) {
                 return null;
             }
+        }
+        // Months are written one after the other: a later month, from a run that read an older last_month (or was
+        // given --from), would leave a gap inside first_month..last_month, which purge() takes as distilled
+        if ($last !== null && self::monthStart(new \DateTimeImmutable($last))->modify('+1 month')->format('Y-m-d') !== $day) {
+            return null;
         }
         if ($last === null) {
             $this->db->prepare("INSERT INTO stats_state (k, v) VALUES ('" . self::FIRST_MONTH . "', ?) ON CONFLICT (k) DO NOTHING")

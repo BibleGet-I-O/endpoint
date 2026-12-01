@@ -260,6 +260,27 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
         self::assertSame(1, $distiller->purge(new \DateTimeImmutable('2027-06-01'), 12));
     }
 
+    /**
+     * A month that is not the one after the last distilled is not written: an overlapping run that read an older
+     * last_month cannot leave an undistilled month between the first and the last, which purge() would delete.
+     */
+    public function testAMonthAfterAGapIsNotWritten(): void
+    {
+        $this->log('2026-01-15 09:00:00', self::ref('( chapter = 1 AND verse = 1 )'), 'project', $this->clientKey);
+        $this->log('2026-03-15 09:00:00', self::ref('( chapter = 1 AND verse = 1 )'), 'project', $this->clientKey);
+        $distiller = new RequestStatsDistiller($this->getConnection());
+        self::assertNotNull($distiller->distilMonth(new \DateTimeImmutable('2026-01-01')));
+        self::assertNull($distiller->distilMonth(new \DateTimeImmutable('2026-03-01')));
+        self::assertSame('2026-01-01', $distiller->lastMonth());
+        self::assertEquals([], $this->rows("SELECT month FROM stats_requests_monthly WHERE month = '2026-03-01'"));
+
+        // The run from January carries on through February and March
+        $done = $distiller->distilPending(new \DateTimeImmutable('2026-04-10'));
+        self::assertSame(['2026-02-01', '2026-03-01'], array_column($done, 'month'));
+        // January, February (the 6 fixture rows) and March are all distilled now: their 8 log rows may go
+        self::assertSame(8, $distiller->purge(new \DateTimeImmutable('2027-06-01'), 12));
+    }
+
     /** A month's lock is released whether the month is written or skipped. */
     public function testTheWriteLockIsReleased(): void
     {
