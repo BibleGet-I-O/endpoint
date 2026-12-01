@@ -1,0 +1,2 @@
+# bin/ is deployed for the server's cron (bin/request-stats); none of it is for the web.
+Require all denied
