@@ -192,8 +192,9 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
     }
 
     /**
-     * The CLI refuses a retention or a month count that is not a whole number of at least 1 (or is empty), or a
-     * --from that is not a month, with exit code 2, before it connects to the database.
+     * The CLI refuses a retention or a month count that is not a whole number of at least 1 (or is empty), a
+     * --from that is not a month, an option it does not take or an unknown command, with exit code 2, before it
+     * connects to the database.
      */
     public function testTheCliRefusesABadRetention(): void
     {
@@ -206,6 +207,9 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
             'distil --max-months='    => 'must be a whole number of at least 1',
             'distil --from='          => 'must be a month',
             'distil --from=2026-13'   => 'must be a month',
+            'run --retention 24'      => 'Unknown or malformed argument: --retention',
+            'purge --retension=24'    => 'Unknown or malformed argument: --retension=24',
+            'purge2'                  => 'Unknown command: purge2',
         ];
         foreach ($refusals as $args => $message) {
             $out  = [];

@@ -126,7 +126,8 @@ final class StatisticsHandlerTest extends DatabaseTestCase
     public function testEditionsAndCountries(): void
     {
         $body = $this->get();
-        self::assertSame([['version' => 'NABRE', 'verses' => 11], ['version' => 'DRB', 'verses' => 5]], $body['editions']);
+        // NABRE: 6 + 2 verses of John 3:16; the 3 hits of a chapter the edition cannot expand (verse 0) are no verses
+        self::assertSame([['version' => 'NABRE', 'verses' => 8], ['version' => 'DRB', 'verses' => 5]], $body['editions']);
         self::assertSame([['country' => 'US', 'requests' => 12], ['country' => 'IT', 'requests' => 9]], $body['countries']);
         self::assertArrayHasKey('applications', $body['community']);
         self::assertArrayHasKey('installations_active_30d', $body['community']);

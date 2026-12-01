@@ -114,7 +114,7 @@ class StatisticsRepository
     {
         $rows = $this->db->query(
             'SELECT version, sum(explicit_hits) AS verses FROM stats_verse_yearly
-             WHERE source IN ' . self::REAL . ' GROUP BY version HAVING sum(explicit_hits) > 0 ORDER BY verses DESC, version'
+             WHERE source IN ' . self::REAL . ' AND verse > 0 GROUP BY version HAVING sum(explicit_hits) > 0 ORDER BY verses DESC, version'
         );
         $out  = [];
         foreach ($rows === false ? [] : Cast::rows($rows->fetchAll()) as $r) {

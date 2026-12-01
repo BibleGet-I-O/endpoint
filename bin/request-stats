@@ -27,15 +27,22 @@ require $root . '/vendor/autoload.php';
 
 EnvLoader::create($root)->safeLoad();
 
+// The command and the options are checked before the database is touched: an option the CLI does not take
+// (a typo, or --retention 24 with a space) is refused, not dropped in favour of the default
 $command = $argv[1] ?? 'status';
+if (!in_array($command, ['status', 'distil', 'purge', 'run'], true)) {
+    fwrite(STDERR, "Unknown command: $command (status | distil | purge | run)\n");
+    exit(2);
+}
 $options = [];
 foreach (array_slice($argv, 2) as $arg) {
-    if (preg_match('/^--([a-z-]+)=(.*)$/', $arg, $m) === 1) {
-        $options[$m[1]] = $m[2];
+    if (preg_match('/^--(retention|max-months|from)=(.*)$/', $arg, $m) !== 1) {
+        fwrite(STDERR, "Unknown or malformed argument: $arg (--retention=N, --max-months=N, --from=YYYY-MM)\n");
+        exit(2);
     }
+    $options[$m[1]] = $m[2];
 }
 
-// The options are checked before the database is touched
 $positive  = static function (string $name, int $default) use ($options): int {
     if (!isset($options[$name])) {
         return $default;
