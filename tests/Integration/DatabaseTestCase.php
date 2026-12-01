@@ -52,4 +52,18 @@ abstract class DatabaseTestCase extends TestCase
     {
         return Connection::getConnection();
     }
+
+    /**
+     * Makes nearest-neighbour queries on this test's connection exact. The tests give many verses one identical
+     * embedding, and an HNSW index scan over identical vectors returns fewer rows than its LIMIT, a different number
+     * on each run. The handlers share this connection (Connection is a singleton, reset between tests).
+     */
+    protected function useExactVectorSearch(): void
+    {
+        try {
+            $this->getConnection()->exec('SET enable_indexscan = off');
+        } catch (\Throwable) {
+            // DB not available: setUp has already skipped the test
+        }
+    }
 }

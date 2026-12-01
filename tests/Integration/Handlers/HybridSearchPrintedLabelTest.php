@@ -28,6 +28,7 @@ final class HybridSearchPrintedLabelTest extends DatabaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->useExactVectorSearch();
         HybridSearchHandler::resetCache();
         $pdo = $this->getConnection();
         try {

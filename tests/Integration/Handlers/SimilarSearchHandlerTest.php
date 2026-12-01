@@ -28,6 +28,7 @@ class SimilarSearchHandlerTest extends DatabaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->useExactVectorSearch();
         SimilarSearchHandler::resetCache();
 
         $pdo = $this->getConnection();
