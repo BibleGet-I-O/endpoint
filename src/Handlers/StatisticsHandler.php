@@ -17,7 +17,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * left out (the reader's requests are given on their own), and a verse counts when asked for by number.
  *
  *   requests.monthly        per month: requests, and reader requests (v4 only)
- *   requests.quarter_hourly per quarter hour, the 7 days up to the last one distilled (up to a month behind)
+ *   requests.quarter_hourly per quarter hour, the 7 days up to the latest one stored (distilled months only)
  *   verses.all_time         the most quoted verses; verses.by_year the same, per year
  *   editions                verses asked for, per edition
  *   countries               requests per country (imported v3 history only)

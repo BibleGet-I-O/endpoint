@@ -36,9 +36,9 @@ class StatisticsRepository
     }
 
     /**
-     * Requests per quarter hour over the $days days up to the last quarter hour distilled (real use), oldest first.
-     * Months are distilled once complete, so the window ends at the end of the last distilled month and lags the
-     * current date by up to a month.
+     * Requests per quarter hour over the $days days up to the latest quarter hour stored (real use), oldest first.
+     * Months are distilled once complete and only quarter hours with requests are stored, so how recent the window
+     * is depends on the distillation and on traffic.
      *
      * @return list<array{ts: string, requests: int}>
      */

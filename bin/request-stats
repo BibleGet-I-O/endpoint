@@ -35,6 +35,20 @@ foreach (array_slice($argv, 2) as $arg) {
     }
 }
 
+// The options are checked before the database is touched
+$positive  = static function (string $name, int $default) use ($options): int {
+    if (!isset($options[$name])) {
+        return $default;
+    }
+    if (!ctype_digit($options[$name]) || (int) $options[$name] < 1) {
+        fwrite(STDERR, "--$name must be a whole number of at least 1.\n");
+        exit(2);
+    }
+    return (int) $options[$name];
+};
+$retention = $positive('retention', RequestStatsDistiller::configuredRetention());
+$maxMonths = $positive('max-months', 12);
+
 try {
     $pdo = Connection::getConnection();
 } catch (\Throwable $e) {
@@ -46,7 +60,6 @@ fwrite(STDERR, 'Database: ' . ( $dbName === false ? '?' : $dbName->fetchColumn()
 
 $distiller = new RequestStatsDistiller($pdo);
 $now       = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-$retention = isset($options['retention']) ? (int) $options['retention'] : RequestStatsDistiller::configuredRetention();
 
 switch ($command) {
     case 'status':
@@ -55,7 +68,7 @@ switch ($command) {
     case 'distil':
     case 'run':
         $from = isset($options['from']) ? new DateTimeImmutable($options['from'] . '-01') : null;
-        foreach ($distiller->distilPending($now, (int) ( $options['max-months'] ?? 12 ), $from) as $m) {
+        foreach ($distiller->distilPending($now, $maxMonths, $from) as $m) {
             printf("%s: %d requests, %d queries understood, %d not\n", $m['month'], $m['requests'], $m['parsed'], $m['unparsed']);
         }
         if ($command === 'distil') {

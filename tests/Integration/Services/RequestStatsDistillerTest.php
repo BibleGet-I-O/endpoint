@@ -179,6 +179,34 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
         self::assertNull($distiller->lastMonth());
     }
 
+    public function testAPurgeWithNoRetentionIsRefused(): void
+    {
+        $distiller = new RequestStatsDistiller($this->getConnection());
+        $distiller->distilPending(new \DateTimeImmutable('2026-03-10 00:00:00'), 12, new \DateTimeImmutable('2026-02-01'));
+        try {
+            $distiller->purge(new \DateTimeImmutable('2026-03-10'), 0);
+            self::fail('A retention of 0 months was accepted');
+        } catch (\InvalidArgumentException) {
+            self::assertEquals(6, $this->rows('SELECT count(*) AS n FROM requests_log__2026')[0]['n']);
+        }
+    }
+
+    /**
+     * The CLI refuses a retention or a month count that is not a whole number of at least 1, with exit code 2,
+     * before it connects to the database.
+     */
+    public function testTheCliRefusesABadRetention(): void
+    {
+        foreach (['purge --retention=abc', 'purge --retention=0', 'run --retention=-3', 'distil --max-months=abc'] as $args) {
+            $out  = [];
+            $code = 0;
+            exec(PHP_BINARY . ' ' . escapeshellarg(dirname(__DIR__, 3) . '/bin/request-stats') . ' ' . $args . ' 2>&1', $out, $code);
+            self::assertSame(2, $code, $args . ': ' . implode("\n", $out));
+            self::assertStringContainsString('must be a whole number of at least 1', implode("\n", $out), $args);
+        }
+        self::assertEquals(6, $this->rows('SELECT count(*) AS n FROM requests_log__2026')[0]['n']);
+    }
+
     public function testPurgeKeepsUndistilledMonthsAndRecentRows(): void
     {
         $distiller = new RequestStatsDistiller($this->getConnection());

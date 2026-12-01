@@ -20368,7 +20368,7 @@
                             },
                             "quarter_hourly": {
                                 "type": "array",
-                                "description": "Real-use requests per quarter hour over the seven days up to the newest sample. Months are distilled once complete, so the window lags the current date by up to a month.",
+                                "description": "Real-use requests per quarter hour over the seven days up to the newest sample. Months are distilled once complete and only quarter hours with requests are stored, so how recent the window is depends on the distillation and on traffic.",
                                 "items": {
                                     "type": "object",
                                     "properties": {

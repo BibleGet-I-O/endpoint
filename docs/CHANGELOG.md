@@ -25,10 +25,10 @@ Deprecated / Fixed / Removed / Security where applicable.
 - **`POST /_ops/request-stats`** (deploy token, like `/_ops/migrate`) runs it for the server's monthly cron;
   `GET /_ops/request-stats/status` reports the last month. `bin/request-stats` does the same by hand.
 - **`GET /statistics`** (an API key, like the other data routes) returns the aggregates for the website's statistics
-  page: requests per month (and the reader's apart), requests per quarter hour over the seven days up to the last
-  quarter hour distilled (months are distilled once complete, so this lags the current date by up to a month), the
-  most quoted verses of all time and per year, editions, countries (v3 history) and the community's size. Documented
-  in `openapi.json`.
+  page: requests per month (and the reader's apart), requests per quarter hour over the seven days up to the latest
+  quarter hour stored (months are distilled once complete, and only quarter hours with requests are stored, so how
+  recent it is depends on the distillation and on traffic), the most quoted verses of all time and per year,
+  editions, countries (v3 history) and the community's size. Documented in `openapi.json`.
 - **`scripts/import-v3-stats.php`** loads the statistics distilled from v3's log into a v4 database, so the series
   continue across the cutover without importing v3's log itself (which holds IPs and geolocation). Run it before the
   first distillation of the months it covers: each month has one writer, so the distiller skips the months the import

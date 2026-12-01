@@ -143,9 +143,13 @@ class RequestStatsDistiller
      * Deletes log rows older than the retention, but never those of a month not yet distilled.
      *
      * @return int rows deleted
+     * @throws \InvalidArgumentException when the retention is under a month (it would delete every distilled month)
      */
     public function purge(\DateTimeImmutable $now, int $retentionMonths = self::DEFAULT_RETENTION_MONTHS): int
     {
+        if ($retentionMonths < 1) {
+            throw new \InvalidArgumentException('The retention must be at least one month.');
+        }
         $last = $this->lastMonth();
         if ($last === null) {
             return 0;
