@@ -29,6 +29,7 @@ class SemanticSearchHandlerTest extends DatabaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->useExactVectorSearch();
         SemanticSearchHandler::resetCache();
 
         $pdo = $this->getConnection();
