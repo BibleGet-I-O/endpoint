@@ -13,10 +13,19 @@ use BibleGet\Api\Repositories\Cast;
  * month's rows, so a rerun cannot count a month twice, and the purge never deletes rows of a month that has not
  * been distilled. Retention is a number of months of raw log (default 12; v4 stores no IP address or
  * geolocation, the log holds a query and a credential id).
+ *
+ * Each month has one writer. The months V3StatsImporter loaded (through stats_state.v3_last_month) belong to the
+ * import, and the distiller skips them, so a cutover month keeps v3's figures rather than mixing in or deleting them.
  */
 class RequestStatsDistiller
 {
     public const DEFAULT_RETENTION_MONTHS = 12;
+
+    /** stats_state key: the last month the v3 import covers (YYYY-MM-01). */
+    public const V3_LAST_MONTH = 'v3_last_month';
+
+    /** The transaction-level advisory lock that serializes the writing of months (and the v3 import). */
+    public const WRITE_LOCK = "hashtext('bibleget.request-stats.write')";
 
     private const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
@@ -27,17 +36,31 @@ class RequestStatsDistiller
     {
     }
 
+    /** The configured retention: REQUEST_LOG_RETENTION_MONTHS when it is a positive number, else the default. */
+    public static function configuredRetention(): int
+    {
+        $env = $_ENV['REQUEST_LOG_RETENTION_MONTHS'] ?? getenv('REQUEST_LOG_RETENTION_MONTHS');
+        return is_string($env) && ctype_digit($env) && (int) $env > 0 ? (int) $env : self::DEFAULT_RETENTION_MONTHS;
+    }
+
     /** The last month distilled, as YYYY-MM-01, or null when none has been. */
     public function lastMonth(): ?string
     {
-        $stmt = $this->db->query("SELECT v FROM stats_state WHERE k = 'last_month'");
-        $v    = $stmt === false ? false : $stmt->fetchColumn();
-        return is_string($v) ? $v : null;
+        return $this->state('last_month');
+    }
+
+    private function state(string $key): ?string
+    {
+        $stmt = $this->db->prepare('SELECT v FROM stats_state WHERE k = ?');
+        $stmt->execute([$key]);
+        $v = $stmt->fetchColumn();
+        return is_string($v) && $v !== '' ? $v : null;
     }
 
     /**
      * Distils every complete month after the last one, at most $maxMonths of them. The first month, when none has
-     * been distilled yet, is $firstMonth, or else the first month with a credentialed request.
+     * been distilled yet, is $firstMonth, or else the first month with a credentialed request; never one the v3
+     * import covers.
      *
      * @return list<array{month: string, requests: int, parsed: int, unparsed: int}>
      */
@@ -48,18 +71,29 @@ class RequestStatsDistiller
         $month   = $last !== null
             ? self::monthStart(new \DateTimeImmutable($last))->modify('+1 month')
             : ( $firstMonth !== null ? self::monthStart($firstMonth) : $this->firstCredentialedMonth() );
-        $done    = [];
+        $v3      = $this->state(self::V3_LAST_MONTH);
+        if ($month !== null && $v3 !== null) {
+            $month = max($month, self::monthStart(new \DateTimeImmutable($v3))->modify('+1 month'));
+        }
+        $done = [];
         while ($month !== null && $month < $current && count($done) < $maxMonths) {
-            $done[] = $this->distilMonth($month);
-            $month  = $month->modify('+1 month');
+            $result = $this->distilMonth($month);
+            if ($result !== null) {
+                $done[] = $result;
+            }
+            $month = $month->modify('+1 month');
         }
         return $done;
     }
 
     /**
-     * @return array{month: string, requests: int, parsed: int, unparsed: int}
+     * Distils one month, or does nothing and returns null when the month is already distilled or belongs to the
+     * v3 import. The check runs under the write lock inside the month's transaction, so two overlapping runs (the
+     * monthly cron and bin/request-stats) cannot count a month twice.
+     *
+     * @return array{month: string, requests: int, parsed: int, unparsed: int}|null
      */
-    public function distilMonth(\DateTimeImmutable $month): array
+    public function distilMonth(\DateTimeImmutable $month): ?array
     {
         $from = self::monthStart($month);
         $to   = $from->modify('+1 month');
@@ -68,6 +102,14 @@ class RequestStatsDistiller
 
         $this->db->beginTransaction();
         try {
+            $this->db->query('SELECT pg_advisory_xact_lock(' . self::WRITE_LOCK . ')');
+            foreach (['last_month', self::V3_LAST_MONTH] as $key) {
+                $owned = $this->state($key);
+                if ($owned !== null && $owned >= $day) {
+                    $this->db->rollBack();
+                    return null;
+                }
+            }
             $this->db->exec("DELETE FROM stats_requests_monthly WHERE month = '$day'");
             $this->db->exec(
                 "INSERT INTO stats_requests_monthly (month, source, application_id, client, requests)
@@ -160,7 +202,8 @@ class RequestStatsDistiller
      */
     private function distilVerses(string $log, int $year): array
     {
-        $stmt = $this->db->query("$log SELECT q, source, application_id FROM classified");
+        // Real traffic repeats the same queries: each distinct one is parsed once, weighted by how often it came.
+        $stmt = $this->db->query("$log SELECT q, source, application_id, count(*) FROM classified GROUP BY 1, 2, 3");
         if ($stmt === false) {
             return [0, 0];
         }
@@ -168,13 +211,17 @@ class RequestStatsDistiller
         $total  = 0;
         $parsed = 0;
         while (( $row = $stmt->fetch(\PDO::FETCH_NUM) ) !== false) {
-            ++$total;
-            $query = is_array($row) ? SqlQueryParser::parse(Cast::string($row[0] ?? '')) : null;
+            if (!is_array($row)) {
+                continue;
+            }
+            $n      = Cast::int($row[3] ?? 0);
+            $total += $n;
+            $query  = SqlQueryParser::parse(Cast::string($row[0] ?? ''));
             if ($query === null) {
                 continue;
             }
-            ++$parsed;
-            $this->countHits($hits, $query, Cast::string($row[1] ?? ''), Cast::string($row[2] ?? ''));
+            $parsed += $n;
+            $this->countHits($hits, $query, Cast::string($row[1] ?? ''), Cast::string($row[2] ?? ''), $n);
         }
         $this->writeHits($hits, $year);
         return [$total, $parsed];
@@ -183,21 +230,23 @@ class RequestStatsDistiller
     /**
      * @param array<string, array{0: int, 1: int}> $hits key "source|application|version|book|chapter|verse" => [explicit, chapter]
      */
-    private function countHits(array &$hits, ParsedQuery $query, string $source, string $application): void
+    private function countHits(array &$hits, ParsedQuery $query, string $source, string $application, int $weight): void
     {
         $sizes = $this->sizesOf($query->version);
-        foreach ($query->segments as [$chapter, $first, $last]) {
-            $max = $sizes[$query->book . ':' . $chapter] ?? null;
+        foreach ($query->segments as $i => [$chapter, $first, $last]) {
+            $max  = $sizes[$query->book . ':' . $chapter] ?? null;
+            $kind = $query->isExplicit($i) ? 0 : 1;
             foreach (self::verses($max, $first, $last) as $verse) {
-                $key          = implode('|', [$source, $application, $query->version, $query->book, $chapter, $verse]);
-                $hits[$key] ??= [0, 0];
-                $hits[$key][$query->hasVerse ? 0 : 1]++;
+                $key                = implode('|', [$source, $application, $query->version, $query->book, $chapter, $verse]);
+                $hits[$key]       ??= [0, 0];
+                $hits[$key][$kind] += $weight;
             }
         }
     }
 
     /**
-     * The verses a segment covers; verse 0 stands for a chapter the edition cannot expand.
+     * The verses a segment covers; verse 0 stands for a chapter the edition cannot expand, and a range that starts
+     * past the chapter's last verse covers none (a typo or a probe, not a verse to rank).
      *
      * @return list<int>
      */
@@ -207,8 +256,10 @@ class RequestStatsDistiller
             return [0];
         }
         $start = max(1, $first ?? 1);
-        $end   = max($start, min($last ?? $max, $max));
-        return range($start, min($end, max($start, $max)));
+        if ($start > $max) {
+            return [];
+        }
+        return range($start, max($start, min($last ?? $max, $max)));
     }
 
     /**

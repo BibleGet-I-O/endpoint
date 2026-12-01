@@ -22,4 +22,22 @@ final readonly class ParsedQuery
         public bool $hasVerse,
     ) {
     }
+
+    /**
+     * Whether the verses of segment $i were asked for by number. A segment with its own verse bound was; a whole
+     * chapter at either edge of the reference was not ("Gen 3-4:5" asks for chapter 3 whole); a chapter between
+     * the edges of a span that has a verse bound is part of that verse range ("Gen 3:4-5:2" covers chapter 4 by
+     * number).
+     */
+    public function isExplicit(int $i): bool
+    {
+        $segment = $this->segments[$i] ?? null;
+        if ($segment === null || !$this->hasVerse) {
+            return false;
+        }
+        if ($segment[1] !== null || $segment[2] !== null) {
+            return true;
+        }
+        return $i > 0 && $i < count($this->segments) - 1;
+    }
 }

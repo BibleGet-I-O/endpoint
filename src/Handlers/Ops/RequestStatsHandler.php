@@ -46,7 +46,7 @@ final class RequestStatsHandler implements RequestHandlerInterface
 
         $q         = $request->getQueryParams();
         $months    = self::bounded($q['months'] ?? null, 12, 1, 120);
-        $retention = self::bounded($q['retention'] ?? null, self::defaultRetention(), 1, 240);
+        $retention = self::bounded($q['retention'] ?? null, RequestStatsDistiller::configuredRetention(), 1, 240);
         if ($months === null || $retention === null) {
             return self::json(400, ['error' => 'months must be 1-120 and retention 1-240.']);
         }
@@ -65,12 +65,6 @@ final class RequestStatsHandler implements RequestHandlerInterface
         } finally {
             $pdo->exec('SELECT pg_advisory_unlock(' . self::LOCK_KEY . ')');
         }
-    }
-
-    private static function defaultRetention(): int
-    {
-        $env = $_ENV['REQUEST_LOG_RETENTION_MONTHS'] ?? null;
-        return is_string($env) && ctype_digit($env) && (int) $env > 0 ? (int) $env : RequestStatsDistiller::DEFAULT_RETENTION_MONTHS;
     }
 
     private static function bounded(mixed $raw, int $default, int $min, int $max): ?int

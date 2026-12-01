@@ -17,7 +17,7 @@ use Psr\Http\Message\ServerRequestInterface;
  * left out (the reader's requests are given on their own), and a verse counts when asked for by number.
  *
  *   requests.monthly        per month: requests, and reader requests (v4 only)
- *   requests.quarter_hourly the last 7 days, per quarter hour
+ *   requests.quarter_hourly per quarter hour, the 7 days up to the last one distilled (up to a month behind)
  *   verses.all_time         the most quoted verses; verses.by_year the same, per year
  *   editions                verses asked for, per edition
  *   countries               requests per country (imported v3 history only)
@@ -50,7 +50,7 @@ class StatisticsHandler extends AbstractHandler
         $response = $this->jsonResponse($response, [
             'info'      => ['ENDPOINT_VERSION' => AppVersion::current()],
             'requests'  => ['monthly' => $stats->monthly(), 'quarter_hourly' => $stats->quarterHourly(self::RECENT_DAYS)],
-            'verses'    => ['all_time' => $stats->topVerses($top), 'by_year' => $stats->topVersesByYear($top)],
+            'verses'    => ['all_time' => $stats->topVerses($top), 'by_year' => (object) $stats->topVersesByYear($top)], // {} when empty, as the schema says,
             'editions'  => $stats->editions(),
             'countries' => $stats->countries($top),
             'community' => $stats->community(),

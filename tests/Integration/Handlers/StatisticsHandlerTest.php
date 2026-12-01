@@ -149,4 +149,16 @@ final class StatisticsHandlerTest extends DatabaseTestCase
         $this->expectException(NotFoundException::class);
         $this->handler(['nothing'])->handle(new ServerRequest('GET', '/v3/statistics/nothing'));
     }
+
+    public function testEmptyStatisticsKeepTheirShape(): void
+    {
+        $this->wipe();
+        $response = $this->handler()->handle(new ServerRequest('GET', '/v3/statistics'));
+        $body     = json_decode((string) $response->getBody());
+        self::assertInstanceOf(\stdClass::class, $body);
+        // by_year is an object (year => verses), so with no year it is {} and not []
+        self::assertSame('{}', json_encode($body->verses->by_year));
+        self::assertSame([], $body->verses->all_time);
+        self::assertSame([], $body->requests->monthly);
+    }
 }

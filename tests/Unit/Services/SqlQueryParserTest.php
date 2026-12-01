@@ -56,4 +56,34 @@ class SqlQueryParserTest extends TestCase
         self::assertSame($expected[2], $parsed->segments);
         self::assertSame($expected[3], $parsed->hasVerse);
     }
+
+    /**
+     * @return array<string, array{0: string, 1: list<bool>}>
+     */
+    public static function explicitProvider(): array
+    {
+        return [
+            'one verse'                                  => ['SELECT * FROM "NVBSE" WHERE book = 33 AND ( chapter = 40 AND verse = 1 )', [true]],
+            'a whole chapter'                            => ['SELECT * FROM "NVBSE" WHERE book = 33 AND ( chapter = 40 )', [false]],
+            'whole chapters'                             => ['SELECT * FROM DRB WHERE book = 5 AND chapter >= 3 AND chapter <= 5', [false, false, false]],
+            'a span from verse to verse'                 => ['SELECT * FROM "DRB" WHERE book = 5 AND ( ( chapter = 3 AND verse >= 4 ) OR ( chapter = 4 ) OR ( chapter = 5 AND verse <= 2 ) )', [true, true, true]],
+            'a whole chapter, then to a verse (3-4:5)'   => ['SELECT * FROM "DRB" WHERE book = 5 AND ( ( chapter = 3 ) OR ( chapter = 4 AND verse <= 5 ) )', [false, true]],
+            'from a verse, then a whole chapter (3:4-5)' => ['SELECT * FROM "DRB" WHERE book = 5 AND ( ( chapter = 3 AND verse >= 4 ) OR ( chapter = 4 ) OR ( chapter = 5 ) )', [true, true, false]],
+            'v3 chapters ending at a verse'              => ['SELECT * FROM DRB WHERE book = 5 AND chapter >= 3 AND chapter <= 5 AND verse <= 2', [false, true, true]],
+        ];
+    }
+
+    /**
+     * A segment's verses are asked for by number when it has a verse bound of its own, or lies between the edges of
+     * a reference that has one; a whole chapter at an edge is asked for as a chapter.
+     *
+     * @param list<bool> $expected
+     */
+    #[DataProvider('explicitProvider')]
+    public function testIsExplicit(string $sql, array $expected): void
+    {
+        $parsed = SqlQueryParser::parse($sql);
+        self::assertNotNull($parsed);
+        self::assertSame($expected, array_map($parsed->isExplicit(...), array_keys($parsed->segments)));
+    }
 }

@@ -29,9 +29,9 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
         }
         $this->cleanUp();
 
-        // A test edition: chapters 1 and 2 of book 1 have three verses each.
+        // A test edition: chapters 1 to 3 of book 1 have three verses each.
         $pdo->exec('CREATE TABLE "ZZSTAT" (book INT, chapter INT, verse INT)');
-        $pdo->exec('INSERT INTO "ZZSTAT" VALUES (1,1,1),(1,1,2),(1,1,3),(1,2,1),(1,2,2),(1,2,3)');
+        $pdo->exec('INSERT INTO "ZZSTAT" VALUES (1,1,1),(1,1,2),(1,1,3),(1,2,1),(1,2,2),(1,2,3),(1,3,1),(1,3,2),(1,3,3)');
 
         $this->clientApp = $this->insertApplication('stats test client', 'https://Example.ORG/path', false);
         $this->readerApp = $this->insertApplication('stats test reader', null, true);
@@ -70,6 +70,8 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
     {
         $pdo = $this->getConnection();
         $pdo->exec('DROP TABLE IF EXISTS "ZZSTAT"');
+        // The fixtures' table, whatever the current year (DatabaseTestCase empties only the current year's)
+        $pdo->exec('DELETE FROM requests_log__2026');
         $pdo->exec("DELETE FROM installations WHERE site_url = 'https://blog.example.net/'");
         $pdo->exec("DELETE FROM client_keys WHERE key_prefix = 'bgclient_x'");
         $pdo->exec("DELETE FROM applications WHERE name IN ('stats test client', 'stats test reader')");
@@ -193,5 +195,108 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
         // February goes, March (not distilled) stays.
         self::assertSame(6, $distiller->purge(new \DateTimeImmutable('2027-06-01'), 12));
         self::assertEquals(1, $this->rows('SELECT count(*) AS n FROM requests_log__2026')[0]['n']);
+    }
+
+    private static function ref(string $where): string
+    {
+        return 'SELECT * FROM "ZZSTAT" WHERE book = 1 AND ' . $where . ' ORDER BY sort_order';
+    }
+
+    /**
+     * @return array<string, array{0: int, 1: int}> "chapter:verse" => [explicit, chapter] hits of the client application
+     */
+    private function clientHits(): array
+    {
+        $out = [];
+        foreach (
+            $this->rows(
+                "SELECT chapter, verse, explicit_hits, chapter_hits FROM stats_verse_yearly
+                 WHERE application_id = '{$this->clientApp}' AND version = 'ZZSTAT' ORDER BY chapter, verse"
+            ) as $r
+        ) {
+            $out[$r['chapter'] . ':' . $r['verse']] = [(int) $r['explicit_hits'], (int) $r['chapter_hits']];
+        }
+        return $out;
+    }
+
+    public function testMonthBoundariesAndConsecutiveMonthsAccumulateInTheYear(): void
+    {
+        // The last second of January and the first of March fall outside February's [from, to).
+        $this->log('2026-01-31 23:59:59', self::ref('( chapter = 1 AND verse = 1 )'), 'project', $this->clientKey);
+        $this->log('2026-03-01 00:00:00', self::ref('( chapter = 1 AND verse = 1 )'), 'project', $this->clientKey);
+
+        $distiller = new RequestStatsDistiller($this->getConnection());
+        $done      = $distiller->distilPending(new \DateTimeImmutable('2026-04-10'), 12, new \DateTimeImmutable('2026-01-01'));
+        self::assertSame(
+            [['2026-01-01', 1], ['2026-02-01', 6], ['2026-03-01', 1]],
+            array_map(static fn (array $m): array => [$m['month'], $m['requests']], $done)
+        );
+        self::assertSame('2026-03-01', $distiller->lastMonth());
+        self::assertEquals(
+            [['month' => '2026-01-01', 'n' => 1], ['month' => '2026-02-01', 'n' => 6], ['month' => '2026-03-01', 'n' => 1]],
+            $this->rows('SELECT month, sum(requests) AS n FROM stats_requests_monthly GROUP BY month ORDER BY month')
+        );
+        // Gen 1:1 twice in February, once in January and once in March: one row for the year
+        self::assertSame([4, 0], $this->clientHits()['1:1']);
+        self::assertEquals([['requests' => 5]], $this->rows("SELECT requests FROM stats_domains_yearly WHERE domain = 'example.org'"));
+    }
+
+    public function testAVersePastTheChapterEndIsNoVerse(): void
+    {
+        $this->getConnection()->exec('DELETE FROM requests_log__2026');
+        $this->log('2026-02-04 09:00:00', self::ref('( chapter = 1 AND verse = 40 )'), 'project', $this->clientKey);
+        $this->log('2026-02-04 09:01:00', self::ref('( chapter = 1 AND verse >= 3 AND verse <= 9 )'), 'project', $this->clientKey);
+
+        ( new RequestStatsDistiller($this->getConnection()) )->distilPending(new \DateTimeImmutable('2026-03-10'), 12, new \DateTimeImmutable('2026-02-01'));
+        self::assertSame(['1:3' => [1, 0]], $this->clientHits());
+    }
+
+    public function testAWholeChapterAtTheEdgeOfAVerseSpanIsAChapterHit(): void
+    {
+        $this->getConnection()->exec('DELETE FROM requests_log__2026');
+        // Gen 1-2:2 (chapter 1 whole, then to 2:2), and Gen 1:3-3:1 (chapter 2 lies inside the verse range)
+        $this->log('2026-02-04 09:00:00', self::ref('( ( chapter = 1 ) OR ( chapter = 2 AND verse <= 2 ) )'), 'project', $this->clientKey);
+        $this->log('2026-02-04 09:01:00', self::ref('( ( chapter = 1 AND verse >= 3 ) OR ( chapter = 2 ) OR ( chapter = 3 AND verse <= 1 ) )'), 'project', $this->clientKey);
+
+        ( new RequestStatsDistiller($this->getConnection()) )->distilPending(new \DateTimeImmutable('2026-03-10'), 12, new \DateTimeImmutable('2026-02-01'));
+        self::assertSame([
+            '1:1' => [0, 1],
+            '1:2' => [0, 1],
+            '1:3' => [1, 1],
+            '2:1' => [2, 0],
+            '2:2' => [2, 0],
+            '2:3' => [1, 0],
+            '3:1' => [1, 0],
+        ], $this->clientHits());
+    }
+
+    public function testDistillingAMonthAgainDoesNothing(): void
+    {
+        $distiller = new RequestStatsDistiller($this->getConnection());
+        self::assertNotNull($distiller->distilMonth(new \DateTimeImmutable('2026-02-01')));
+        // A second run that read the state before the first one committed calls distilMonth for the same month.
+        self::assertNull($distiller->distilMonth(new \DateTimeImmutable('2026-02-01')));
+        self::assertEquals(6, $this->rows('SELECT sum(requests) AS n FROM stats_requests_monthly')[0]['n']);
+        self::assertEquals(3, $this->rows("SELECT requests FROM stats_domains_yearly WHERE domain = 'example.org'")[0]['requests']);
+    }
+
+    public function testTheMonthsOfTheV3ImportAreNotDistilled(): void
+    {
+        $pdo = $this->getConnection();
+        $pdo->exec("INSERT INTO stats_state (k, v) VALUES ('" . RequestStatsDistiller::V3_LAST_MONTH . "', '2026-02-01')");
+        $pdo->exec("INSERT INTO stats_requests_monthly (month, source, client, requests) VALUES ('2026-02-01', 'client', 'wordpress', 40)");
+        $pdo->exec("INSERT INTO stats_quarter_hourly (ts, source, requests) VALUES ('2026-02-03 10:00', 'client', 40)");
+        $this->log('2026-03-02 09:00:00', 'garbage', null, null);
+
+        $distiller = new RequestStatsDistiller($pdo);
+        $done      = $distiller->distilPending(new \DateTimeImmutable('2026-04-10'), 12, new \DateTimeImmutable('2026-02-01'));
+        self::assertSame(['2026-03-01'], array_column($done, 'month'));
+        self::assertNull($distiller->distilMonth(new \DateTimeImmutable('2026-02-01')));
+        // February keeps the import's figures
+        self::assertEquals(
+            [['month' => '2026-02-01', 'n' => 40], ['month' => '2026-03-01', 'n' => 1]],
+            $this->rows('SELECT month, sum(requests) AS n FROM stats_requests_monthly GROUP BY month ORDER BY month')
+        );
+        self::assertEquals([['requests' => 40]], $this->rows("SELECT requests FROM stats_quarter_hourly WHERE ts < '2026-03-01'"));
     }
 }
