@@ -36,6 +36,9 @@ class RequestStatsDistiller
 
     private const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
+    /** The longest range kept verse by verse when the edition's chapter sizes are unknown (the longest psalm: 176). */
+    private const MAX_UNSIZED_RANGE = 176;
+
     /** @var array<string, array<string, int>> edition => "book:chapter" => number of verses; empty when the edition has no table */
     private array $chapterSizes = [];
 
@@ -277,7 +280,7 @@ class RequestStatsDistiller
         foreach ($query->segments as $i => [$chapter, $first, $last]) {
             $max  = $sizes[$query->book . ':' . $chapter] ?? null;
             $kind = $query->isExplicit($i) ? 0 : 1;
-            foreach (self::verses($max, $first, $last) as $verse) {
+            foreach (self::verses($max, $sizes !== [], $first, $last) as $verse) {
                 $key                = implode('|', [$source, $application, $query->version, $query->book, $chapter, $verse]);
                 $hits[$key]       ??= [0, 0];
                 $hits[$key][$kind] += $weight;
@@ -286,15 +289,22 @@ class RequestStatsDistiller
     }
 
     /**
-     * The verses a segment covers; verse 0 stands for a chapter the edition cannot expand, and a range that starts
-     * past the chapter's last verse covers none (a typo or a probe, not a verse to rank).
+     * The verses a segment covers. In an edition whose table is gone the chapter's size is unknown: a range with
+     * both bounds (at most MAX_UNSIZED_RANGE verses) keeps its numbers, and verse 0 stands for anything else (a
+     * whole chapter, or a range open at one end). In an edition that has a table, a chapter it does not have, or a
+     * range that starts past the chapter's last verse, covers none (a typo or a probe, not a verse to rank).
      *
      * @return list<int>
      */
-    private static function verses(?int $max, ?int $first, ?int $last): array
+    private static function verses(?int $max, bool $sized, ?int $first, ?int $last): array
     {
+        if (!$sized) {
+            return $first !== null && $last !== null && $first >= 1 && $last >= $first && $last - $first < self::MAX_UNSIZED_RANGE
+                ? range($first, $last)
+                : [0];
+        }
         if ($max === null) {
-            return [0];
+            return [];
         }
         $start = max(1, $first ?? 1);
         if ($start > $max) {

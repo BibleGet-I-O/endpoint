@@ -150,7 +150,7 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
         );
         self::assertEquals([
             ['source' => 'client', 'application_id' => self::NIL, 'version' => 'ZZSTAT', 'book' => 1, 'chapter' => 1, 'verse' => 3, 'explicit_hits' => 1, 'chapter_hits' => 0],
-            ['source' => 'client', 'application_id' => $this->clientApp, 'version' => 'NOSUCH', 'book' => 2, 'chapter' => 1, 'verse' => 0, 'explicit_hits' => 1, 'chapter_hits' => 0],
+            ['source' => 'client', 'application_id' => $this->clientApp, 'version' => 'NOSUCH', 'book' => 2, 'chapter' => 1, 'verse' => 1, 'explicit_hits' => 1, 'chapter_hits' => 0],
             ['source' => 'client', 'application_id' => $this->clientApp, 'version' => 'ZZSTAT', 'book' => 1, 'chapter' => 1, 'verse' => 1, 'explicit_hits' => 2, 'chapter_hits' => 0],
             ['source' => 'client', 'application_id' => $this->clientApp, 'version' => 'ZZSTAT', 'book' => 1, 'chapter' => 1, 'verse' => 2, 'explicit_hits' => 2, 'chapter_hits' => 0],
             ['source' => 'reader', 'application_id' => $this->readerApp, 'version' => 'ZZSTAT', 'book' => 1, 'chapter' => 2, 'verse' => 1, 'explicit_hits' => 0, 'chapter_hits' => 1],
@@ -323,6 +323,34 @@ final class RequestStatsDistillerTest extends DatabaseTestCase
 
         ( new RequestStatsDistiller($this->getConnection()) )->distilPending(new \DateTimeImmutable('2026-03-10'), 12, new \DateTimeImmutable('2026-02-01'));
         self::assertSame(['1:3' => [1, 0]], $this->clientHits());
+    }
+
+    /**
+     * A chapter the edition does not have is no verse. In an edition whose table is gone the sizes are unknown: a
+     * bounded range keeps its verse numbers, a whole chapter (or a range open at one end) is verse 0.
+     */
+    public function testAChapterTheEditionLacksAndAnEditionWithNoTable(): void
+    {
+        $pdo = $this->getConnection();
+        $pdo->exec('DELETE FROM requests_log__2026');
+        $this->log('2026-02-04 09:00:00', self::ref('( chapter = 9 AND verse = 1 )'), 'project', $this->clientKey);
+        $gone = static fn (string $where): string => 'SELECT * FROM "NOSUCH" WHERE book = 2 AND ' . $where . ' ORDER BY sort_order';
+        $this->log('2026-02-04 09:01:00', $gone('( chapter = 1 AND verse >= 3 AND verse <= 5 )'), 'project', $this->clientKey);
+        $this->log('2026-02-04 09:02:00', $gone('( chapter = 2 )'), 'project', $this->clientKey);
+        $this->log('2026-02-04 09:03:00', $gone('( chapter = 3 AND verse >= 4 )'), 'project', $this->clientKey);
+
+        ( new RequestStatsDistiller($pdo) )->distilPending(new \DateTimeImmutable('2026-03-10'), 12, new \DateTimeImmutable('2026-02-01'));
+        self::assertSame([], $this->clientHits());
+        self::assertEquals(
+            [
+                ['chapter' => 1, 'verse' => 3, 'explicit_hits' => 1, 'chapter_hits' => 0],
+                ['chapter' => 1, 'verse' => 4, 'explicit_hits' => 1, 'chapter_hits' => 0],
+                ['chapter' => 1, 'verse' => 5, 'explicit_hits' => 1, 'chapter_hits' => 0],
+                ['chapter' => 2, 'verse' => 0, 'explicit_hits' => 0, 'chapter_hits' => 1],
+                ['chapter' => 3, 'verse' => 0, 'explicit_hits' => 1, 'chapter_hits' => 0],
+            ],
+            $this->rows("SELECT chapter, verse, explicit_hits, chapter_hits FROM stats_verse_yearly WHERE version = 'NOSUCH' ORDER BY chapter, verse")
+        );
     }
 
     public function testAWholeChapterAtTheEdgeOfAVerseSpanIsAChapterHit(): void

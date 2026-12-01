@@ -104,6 +104,16 @@ final class StatisticsHandlerTest extends DatabaseTestCase
         ], $body['requests']['quarter_hourly']);
     }
 
+    /** The window ends at the latest quarter hour of real use, not at a later one of the reader or a probe only. */
+    public function testQuarterHourlyEndsAtTheLatestRealUse(): void
+    {
+        $this->getConnection()->exec("INSERT INTO stats_quarter_hourly (ts, source, requests) VALUES ('2026-02-20 10:00:00', 'reader', 3), ('2026-02-25 10:00:00', 'probe', 8)");
+        self::assertSame([
+            ['ts' => '2026-02-10T10:00:00Z', 'requests' => 4],
+            ['ts' => '2026-02-10T10:15:00Z', 'requests' => 1],
+        ], $this->get()['requests']['quarter_hourly']);
+    }
+
     public function testVersesLeaveOutTheReaderAndProbesAndCountOnlyVersesAskedForByNumber(): void
     {
         $body = $this->get();

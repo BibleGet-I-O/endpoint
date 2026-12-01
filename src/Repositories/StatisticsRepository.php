@@ -36,7 +36,7 @@ class StatisticsRepository
     }
 
     /**
-     * Requests per quarter hour over the $days days up to the latest quarter hour stored (real use), oldest first.
+     * Requests per quarter hour (real use) over the $days days up to the latest quarter hour of real use, oldest first.
      * Months are distilled once complete and only quarter hours with requests are stored, so how recent the window
      * is depends on the distillation and on traffic.
      *
@@ -47,7 +47,7 @@ class StatisticsRepository
         $stmt = $this->db->prepare(
             "SELECT to_char(ts, 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS ts, sum(requests) AS requests
              FROM stats_quarter_hourly
-             WHERE source IN " . self::REAL . ' AND ts >= (SELECT max(ts) FROM stats_quarter_hourly) - make_interval(days => ?)
+             WHERE source IN " . self::REAL . ' AND ts >= (SELECT max(ts) FROM stats_quarter_hourly WHERE source IN ' . self::REAL . ') - make_interval(days => ?)
              GROUP BY ts ORDER BY ts'
         );
         $stmt->execute([$days]);
