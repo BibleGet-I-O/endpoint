@@ -7,6 +7,14 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Fixed: a book named as the requested edition names it
+
+- A quote request now resolves its book first as the requested editions name their books (each edition's own full
+  name, then its abbreviation, in the order the editions are requested), and only then by the shared names of every
+  language, as v3 did. Some editions' abbreviations were missing from the shared names, so NABRE Proverbs (`Prv`),
+  Zephaniah (`Zep`) and Titus (`Ti`) were not found (the website's reader answered 404); others belong there to another
+  book, so NABRE Habakkuk (`Hb`) returned Hebrews, and CEI2008 and Luzzi Jonah (`Gn`) returned Genesis.
+
 ### Added: request statistics distilled from the log, kept after the log is purged
 
 - **Migration 074** adds `stats_*` tables: requests per month, source and application (`stats_requests_monthly`),

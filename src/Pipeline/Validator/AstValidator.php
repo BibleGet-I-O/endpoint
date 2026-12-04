@@ -245,15 +245,48 @@ final class AstValidator
      * Exact always wins, so scripts where a mark is phonemic (Arabic hamza,
      * Japanese dakuten, Vietnamese tones) keep their distinctions. In either
      * pass a token claimed by several books resolves to the lowest book
-     * number (#147).
+     * number (#147). Before either, the name is looked up as the requested
+     * editions name their books (editionBookIndex).
      */
     private function resolveBookIndex(string $bookName): ?int
     {
+        $own = $this->editionBookIndex($bookName);
+        if ($own !== null) {
+            return $own;
+        }
         $idx = QuoteContext::idxOf($bookName, $this->bibleBooks);
         if ($idx === false) {
             $idx = QuoteContext::idxOf(StringUtils::foldDiacritics($bookName), $this->foldedBibleBooks());
         }
         return $idx === false ? null : $idx;
+    }
+
+    /**
+     * The zero-based index of the book the requested editions call $bookName: in the first edition, in the order
+     * requested, whose index has it as a book's full name or, failing that, abbreviation (ignoring case and
+     * spaces), as v3's QueryFormulator did. An edition's abbreviation can be missing from the shared tables
+     * (NABRE "Prv" for Proverbs) or belong there to another book (NABRE "Hb" is Habakkuk, Hebrews in the shared
+     * names; CEI2008 "Gn" is Jonah, not Genesis), and a client that quotes the abbreviation the API returned
+     * (bookabbrev) must get that book back.
+     */
+    private function editionBookIndex(string $bookName): ?int
+    {
+        $needle = mb_strtolower(StringUtils::normalizeBibleBook($bookName));
+        foreach ($this->requestedVersions as $variant) {
+            $index = $this->indexes[$variant] ?? null;
+            if ($index === null) {
+                continue;
+            }
+            foreach ([$index['biblebooks'], $index['abbreviations']] as $names) {
+                foreach ($names as $i => $name) {
+                    $bookNum = $index['book_num'][$i] ?? null;
+                    if ($bookNum !== null && mb_strtolower(StringUtils::normalizeBibleBook($name)) === $needle) {
+                        return $bookNum - 1;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /**
