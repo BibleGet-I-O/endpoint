@@ -101,7 +101,8 @@ class QueryValidator
             $this->ctx->BIBLEBOOKS,
             $this->ctx->INDEXES,
             $this->ctx->REQUESTED_VERSIONS,
-            $this->ctx->editionNumbering()
+            $this->ctx->editionNumbering(),
+            $this->ctx->editionBookNames()
         );
 
         if ($ast->book !== 0) {

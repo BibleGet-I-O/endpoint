@@ -7,13 +7,19 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
-### Fixed: a book named as the requested edition names it
+### Added: `book_names=edition`, a book named as the requested edition names it
 
-- A quote request now resolves its book first as the requested editions name their books (each edition's own full
-  name, then its abbreviation, in the order the editions are requested), and only then by the shared names of every
-  language, as v3 did. Some editions' abbreviations were missing from the shared names, so NABRE Proverbs (`Prv`),
-  Zephaniah (`Zep`) and Titus (`Ti`) were not found (the website's reader answered 404); others belong there to another
-  book, so NABRE Habakkuk (`Hb`) returned Hebrews, and CEI2008 and Luzzi Jonah (`Gn`) returned Genesis.
+- **`book_names`** (`/quote`, GET or POST): `shared` (the default) reads the book in `query` by the shared names of
+  every language only, so a name always means the same book; `edition` reads it first as the requested editions name
+  their books (each edition's own full name, then its abbreviation, ignoring case and spaces, as v3's QueryFormulator
+  did), then by the shared names. Some editions give an abbreviation that the shared names give to another book:
+  NABRE Habakkuk is `Hb` (Hebrews in the shared names), CEI2008 and Luzzi Jonah are `Gn` (Genesis). With `edition`
+  they are that edition's book; without it, the shared book. With several editions, a name they give to different
+  books is refused with an error naming each edition's book. The website's reader, which quotes each chapter by the
+  edition's own abbreviation, sends `book_names=edition`.
+- **Migration 075** adds NABRE's `Prv` (Proverbs), `Zep` (Zephaniah) and `Ti` (Titus) to the shared English
+  abbreviations: no book in any language held them, and without them NABRE's own abbreviations for those books were no
+  book at all (the reader answered 404).
 
 ### Added: request statistics distilled from the log, kept after the log is purged
 

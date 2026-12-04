@@ -58,19 +58,30 @@ final class AstValidator
     /** Psalm numbers are each edition's own (numbering=edition), not Hebrew. */
     private bool $editionNumbering;
 
+    /** A book name is looked up first as the requested editions name their books (book_names=edition). */
+    private bool $editionBookNames;
+
     /**
      * @param array<int, array<int, array<int, string>>> $bibleBooks
      * @param array<string, array{abbreviations: array<int, string>, biblebooks: array<int, string>, chapter_limit: array<int, int>, verse_limit: array<int, array<int, int>>, book_num: array<int, int>, prologue?: array<int, int>}> $indexes
      * @param array<int, string> $requestedVersions
      * @param bool $editionNumbering Psalm numbers are each edition's own (numbering=edition).
+     * @param bool $editionBookNames A book name is looked up first as the requested editions name their books
+     *                               (book_names=edition).
      */
-    public function __construct(array $bibleBooks, array $indexes, array $requestedVersions, bool $editionNumbering = false)
-    {
+    public function __construct(
+        array $bibleBooks,
+        array $indexes,
+        array $requestedVersions,
+        bool $editionNumbering = false,
+        bool $editionBookNames = false
+    ) {
         $this->bibleBooks        = $bibleBooks;
         $this->indexes           = $indexes;
         $this->requestedVersions = $requestedVersions;
         $this->psalmNumbering    = new PsalmNumbering();
         $this->editionNumbering  = $editionNumbering;
+        $this->editionBookNames  = $editionBookNames;
     }
 
     /**
@@ -90,7 +101,24 @@ final class AstValidator
             return null;
         }
 
-        $bookIdx = $this->resolveBookIndex($bookName);
+        $claims = $this->editionBookNames ? $this->editionBookClaims($bookName) : [];
+        if (count(array_unique(array_column($claims, 0))) > 1) {
+            $this->errors[] = new ValidationError(
+                sprintf(
+                    'The book %s is not the same book in the requested editions (%s). Please request them separately, or use a book name they share.',
+                    $bookName,
+                    implode(', ', array_map(
+                        static fn(string $variant, array $claim): string => sprintf('%s: %s', $variant, $claim[1]),
+                        array_keys($claims),
+                        $claims
+                    ))
+                ),
+                $this->extractBookPosition($tokens)
+            );
+            return null;
+        }
+
+        $bookIdx = $claims !== [] ? reset($claims)[0] : $this->sharedBookIndex($bookName);
         if ($bookIdx === null) {
             $position       = $this->extractBookPosition($tokens);
             $this->errors[] = new ValidationError(
@@ -237,7 +265,7 @@ final class AstValidator
     }
 
     /**
-     * Resolve a book name to its zero-based index in the BIBLEBOOKS array.
+     * Resolve a book name to its zero-based index in the BIBLEBOOKS array, by the shared names of every language.
      *
      * Two passes: an exact match on the normalized token first, and only if
      * that finds nothing, a retry with diacritics folded on both sides so
@@ -245,15 +273,10 @@ final class AstValidator
      * Exact always wins, so scripts where a mark is phonemic (Arabic hamza,
      * Japanese dakuten, Vietnamese tones) keep their distinctions. In either
      * pass a token claimed by several books resolves to the lowest book
-     * number (#147). Before either, the name is looked up as the requested
-     * editions name their books (editionBookIndex).
+     * number (#147).
      */
-    private function resolveBookIndex(string $bookName): ?int
+    private function sharedBookIndex(string $bookName): ?int
     {
-        $own = $this->editionBookIndex($bookName);
-        if ($own !== null) {
-            return $own;
-        }
         $idx = QuoteContext::idxOf($bookName, $this->bibleBooks);
         if ($idx === false) {
             $idx = QuoteContext::idxOf(StringUtils::foldDiacritics($bookName), $this->foldedBibleBooks());
@@ -262,16 +285,19 @@ final class AstValidator
     }
 
     /**
-     * The zero-based index of the book the requested editions call $bookName: in the first edition, in the order
-     * requested, whose index has it as a book's full name or, failing that, abbreviation (ignoring case and
-     * spaces), as v3's QueryFormulator did. An edition's abbreviation can be missing from the shared tables
-     * (NABRE "Prv" for Proverbs) or belong there to another book (NABRE "Hb" is Habakkuk, Hebrews in the shared
-     * names; CEI2008 "Gn" is Jonah, not Genesis), and a client that quotes the abbreviation the API returned
-     * (bookabbrev) must get that book back.
+     * With book_names=edition: the book each requested edition calls $bookName, as [zero-based index, the
+     * edition's full name of it], keyed by edition, for the editions whose index has it as a book's full name or,
+     * failing that, abbreviation (ignoring case and spaces), as v3's QueryFormulator did. An edition's abbreviation
+     * can belong in the shared names to another book (NABRE "Hb" is Habakkuk, Hebrews in the shared names; CEI2008
+     * "Gn" is Jonah, not Genesis): a client that quotes back the abbreviation an edition's answer gave (bookabbrev)
+     * asks for book_names=edition to get that book. Without it, a name always means what the shared names say.
+     *
+     * @return array<string, array{0: int, 1: string}>
      */
-    private function editionBookIndex(string $bookName): ?int
+    private function editionBookClaims(string $bookName): array
     {
         $needle = mb_strtolower(StringUtils::normalizeBibleBook($bookName));
+        $claims = [];
         foreach ($this->requestedVersions as $variant) {
             $index = $this->indexes[$variant] ?? null;
             if ($index === null) {
@@ -281,12 +307,13 @@ final class AstValidator
                 foreach ($names as $i => $name) {
                     $bookNum = $index['book_num'][$i] ?? null;
                     if ($bookNum !== null && mb_strtolower(StringUtils::normalizeBibleBook($name)) === $needle) {
-                        return $bookNum - 1;
+                        $claims[$variant] = [$bookNum - 1, $index['biblebooks'][$i] ?? $name];
+                        continue 3;
                     }
                 }
             }
         }
-        return null;
+        return $claims;
     }
 
     /**
