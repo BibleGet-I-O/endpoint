@@ -347,4 +347,76 @@ final class AstValidatorTest extends TestCase
 
         $this->assertEmpty($validator->getValidatedVariants());
     }
+
+    // ── A book named as the requested edition names it (v3 QueryFormulator) ─────────
+
+    /**
+     * Shared names: Genesis "Gn", Jonah "Jon", Habakkuk "Hab", Hebrews "Hb"; Proverbs has no "Prv". The edition
+     * "OWN" calls Jonah "Gn", Habakkuk "Hb" and Proverbs "Prv"; "OTH" uses the shared abbreviations.
+     */
+    private function editionsValidator(array $requested): AstValidator
+    {
+        $books     = array_fill(0, 73, []);
+        $books[0]  = [1 => ['Genesis', 'Gen | Gn', 'Genesis', 'Gen', 'Gn']];
+        $books[23] = [1 => ['Proverbs', 'Prov | Pr', 'Proverbs', 'Prov', 'Pr']];
+        $books[38] = [1 => ['Jonah', 'Jon', 'Jonah', 'Jon']];
+        $books[41] = [1 => ['Habakkuk', 'Hab', 'Habakkuk', 'Hab']];
+        $books[64] = [1 => ['Hebrews', 'Heb | Hb', 'Hebrews', 'Heb', 'Hb']];
+        $index     = static fn(array $abbrevs): array => [
+            'abbreviations' => $abbrevs,
+            'biblebooks'    => ['Genesis', 'Proverbs', 'Giona', 'Habakkuk', 'Hebrews'],
+            'chapter_limit' => [50, 31, 4, 3, 13],
+            'verse_limit'   => [array_fill(0, 50, 30), array_fill(0, 31, 30), array_fill(0, 4, 10), array_fill(0, 3, 19), array_fill(0, 13, 30)],
+            'book_num'      => [1, 24, 39, 42, 65],
+        ];
+        $indexes   = [
+            'OWN' => $index(['Gen', 'Prv', 'Gn', 'Hb', 'Heb']),
+            'OTH' => $index(['Gn', 'Prov', 'Jon', 'Hab', 'Hb']),
+        ];
+        return new AstValidator($books, $indexes, $requested);
+    }
+
+    private function bookOf(AstValidator $validator, string $ref): ?int
+    {
+        [$query, $tokens] = $this->tokenizeAndParse($ref);
+        return $validator->validate($query, $tokens)?->book;
+    }
+
+    public function testAnAbbreviationOnlyTheEditionUsesIsItsBook(): void
+    {
+        // NABRE's "Prv": not among the shared names, so the reader's "Prv1" was a 404
+        $this->assertSame(24, $this->bookOf($this->editionsValidator(['OWN']), 'Prv1'));
+        $this->assertSame(24, $this->bookOf($this->editionsValidator(['OWN']), 'prv 3,4'));
+        $this->assertNull($this->bookOf($this->editionsValidator(['OTH']), 'Prv1'));
+    }
+
+    public function testTheEditionsOwnAbbreviationWinsOverAnotherBooksSharedOne(): void
+    {
+        // NABRE's "Hb" is Habakkuk and CEI2008's "Gn" is Jonah, though the shared names give them to Hebrews and Genesis
+        $this->assertSame(42, $this->bookOf($this->editionsValidator(['OWN']), 'Hb1'));
+        $this->assertSame(39, $this->bookOf($this->editionsValidator(['OWN']), 'Gn1'));
+        // an edition that does not use them keeps the shared meaning
+        $this->assertSame(65, $this->bookOf($this->editionsValidator(['OTH']), 'Hb1'));
+        $this->assertSame(1, $this->bookOf($this->editionsValidator(['OTH']), 'Gn1'));
+    }
+
+    public function testTheEditionsOwnFullNameIsItsBook(): void
+    {
+        $this->assertSame(39, $this->bookOf($this->editionsValidator(['OWN']), 'Giona2'));
+    }
+
+    public function testWithSeveralEditionsTheFirstThatNamesTheBookDecides(): void
+    {
+        $this->assertSame(39, $this->bookOf($this->editionsValidator(['OWN', 'OTH']), 'Gn1'));
+        $this->assertSame(1, $this->bookOf($this->editionsValidator(['OTH', 'OWN']), 'Gn1'));
+        // "Prv" is named only by the second edition
+        $this->assertSame(24, $this->bookOf($this->editionsValidator(['OTH', 'OWN']), 'Prv1'));
+    }
+
+    public function testANameNoEditionUsesFallsBackToTheSharedNames(): void
+    {
+        $this->assertSame(1, $this->bookOf($this->editionsValidator(['OWN']), 'Genesis1'));
+        $this->assertSame(42, $this->bookOf($this->editionsValidator(['OWN']), 'Habakkuk1'));
+        $this->assertSame(39, $this->bookOf($this->editionsValidator(['OWN']), 'Jonah1'));
+    }
 }
