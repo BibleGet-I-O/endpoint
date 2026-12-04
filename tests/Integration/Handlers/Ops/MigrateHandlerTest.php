@@ -82,6 +82,7 @@ final class MigrateHandlerTest extends DatabaseTestCase
                 'BibleGet\\Api\\Migrations\\Version072Cbppedr',
                 'BibleGet\\Api\\Migrations\\Version073CbppedrMentions',
                 'BibleGet\\Api\\Migrations\\Version074RequestStats',
+                'BibleGet\\Api\\Migrations\\Version075NabreBookAbbreviations',
             ],
             $versions->fetchAll(\PDO::FETCH_COLUMN)
         );
@@ -94,7 +95,7 @@ final class MigrateHandlerTest extends DatabaseTestCase
         self::assertSame(200, $second->getStatusCode(), (string) $second->getBody());
         $count = $pdo->query('SELECT count(*) FROM doctrine_migration_versions');
         self::assertNotFalse($count);
-        self::assertSame(23, (int) $count->fetchColumn());
+        self::assertSame(24, (int) $count->fetchColumn());
     }
 
     public function testStatusListsTheMigrations(): void

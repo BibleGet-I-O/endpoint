@@ -35,6 +35,15 @@ class QuoteContextTest extends TestCase
         self::assertSame('', $ctx2->DATA['text_tradition']);
     }
 
+    public function testBookNamesDefaultsToTheSharedNames(): void
+    {
+        self::assertFalse(( new QuoteContext([]) )->editionBookNames());
+        self::assertFalse(( new QuoteContext(['book_names' => 'shared']) )->editionBookNames());
+        self::assertFalse(( new QuoteContext(['book_names' => 'nonsense']) )->editionBookNames());
+        self::assertTrue(( new QuoteContext(['book_names' => 'edition']) )->editionBookNames());
+        self::assertTrue(( new QuoteContext(['book_names' => 'EDITION']) )->editionBookNames());
+    }
+
     public function testAddErrorMessage(): void
     {
         $ctx = new QuoteContext([]);

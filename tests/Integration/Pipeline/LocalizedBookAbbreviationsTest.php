@@ -38,6 +38,10 @@ final class LocalizedBookAbbreviationsTest extends DatabaseTestCase
             'en 2 Thes'             => ['2 Thes 2,15', 60],
             // 063: the NABRE's own abbreviation for Zechariah (SeminaVerbi, Ghent Altarpiece).
             'en Zec'                => ['Zec 9,9', 45],
+            // 075: the NABRE's own abbreviations for Proverbs, Zephaniah and Titus.
+            'en Prv'                => ['Prv 3,5', 24],
+            'en Zep'                => ['Zep 3,14', 43],
+            'en Ti'                 => ['Ti 2,11', 63],
             // es and fr: Samuel and Kings by a single letter.
             'es/fr 1 R'             => ['1 R 19,12', 11],
             'es/fr 2 R'             => ['2 R 2,11', 12],

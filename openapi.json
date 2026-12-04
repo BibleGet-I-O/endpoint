@@ -47,6 +47,9 @@
                         "$ref": "#/components/parameters/numbering"
                     },
                     {
+                        "$ref": "#/components/parameters/book_names"
+                    },
+                    {
                         "$ref": "#/components/parameters/footnotes"
                     },
                     {
@@ -4778,6 +4781,15 @@
                             "edition"
                         ],
                         "default": "hebrew"
+                    },
+                    "book_names": {
+                        "type": "string",
+                        "description": "Which book names `query` is read by: `shared` (default; any other value falls back to it) by the shared names of every language only, `edition` first as the requested editions name their books. See the `book_names` query parameter.",
+                        "enum": [
+                            "shared",
+                            "edition"
+                        ],
+                        "default": "shared"
                     },
                     "footnotes": {
                         "type": "string",
@@ -20549,6 +20561,20 @@
                         "edition"
                     ],
                     "default": "hebrew"
+                }
+            },
+            "book_names": {
+                "name": "book_names",
+                "in": "query",
+                "description": "Which book names the book in `query` is read by. `shared` (the default; any other value falls back to it): the shared full names and abbreviations of every language (`/metadata/biblebooks`), whatever the requested editions call their books, so a name always means the same book. `edition`: first as the requested editions name their books (each edition's full name, then its abbreviation, ignoring case and spaces: the `biblebook` and `bookabbrev` of its answers and of `/metadata/versionindex`), then by the shared names. Some editions give an abbreviation that the shared names give to another book: NABRE calls Habakkuk `Hb` (Hebrews in the shared names), CEI2008 and LUZZI call Jonah `Gn` (Genesis); with `edition`, `Hb1` in NABRE is Habakkuk 1. A client that quotes back the abbreviation an edition returned asks for `edition`. With several editions, a name they give to different books is refused (an error naming each edition's book; request them separately); a name only some of them use is the book those use.",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "enum": [
+                        "shared",
+                        "edition"
+                    ],
+                    "default": "shared"
                 }
             },
             "text_tradition": {

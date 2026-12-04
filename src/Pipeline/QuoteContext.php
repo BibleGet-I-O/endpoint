@@ -28,6 +28,13 @@ class QuoteContext
      */
     public const NUMBERINGS = ['hebrew', 'edition'];
 
+    /**
+     * Which names a book name is looked up in: `shared` (the default) only in the shared names of every language
+     * (biblebooks_fullname, biblebooks_abbr); `edition` first as the requested editions name their books, then
+     * in the shared names.
+     */
+    public const BOOK_NAMES = ['shared', 'edition'];
+
     /** @var array<int|string, string> */
     public static array $errorMessages = [
         0 => 'The first query must start with a valid book indicator.',
@@ -49,6 +56,7 @@ class QuoteContext
         'version'        => '',
         'text_tradition' => '',
         'numbering'      => '',
+        'book_names'     => '',
     ];
 
     public \PDO $pdo;
@@ -128,6 +136,8 @@ class QuoteContext
         $this->DATA['text_tradition'] = in_array($textTraditionUpper, self::ALLOWED_TEXT_TRADITIONS, true) ? $textTraditionUpper : '';
         $numbering                    = strtolower($this->DATA['numbering']);
         $this->DATA['numbering']      = in_array($numbering, self::NUMBERINGS, true) ? $numbering : self::NUMBERINGS[0];
+        $bookNames                    = strtolower($this->DATA['book_names']);
+        $this->DATA['book_names']     = in_array($bookNames, self::BOOK_NAMES, true) ? $bookNames : self::BOOK_NAMES[0];
         $this->logger                 = $logger ?? new NullLogger();
         $this->originHeader           = $originHeader;
         $this->requestMethod          = $requestMethod;
@@ -140,6 +150,14 @@ class QuoteContext
     public function editionNumbering(): bool
     {
         return $this->DATA['numbering'] === 'edition';
+    }
+
+    /**
+     * Whether a book name is looked up first as the requested editions name their books (book_names=edition).
+     */
+    public function editionBookNames(): bool
+    {
+        return $this->DATA['book_names'] === 'edition';
     }
 
     /**

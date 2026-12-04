@@ -348,13 +348,14 @@ final class AstValidatorTest extends TestCase
         $this->assertEmpty($validator->getValidatedVariants());
     }
 
-    // ── A book named as the requested edition names it (v3 QueryFormulator) ─────────
+    // ── book_names=edition: a book named as the requested edition names it (v3 QueryFormulator) ─────────
 
     /**
      * Shared names: Genesis "Gn", Jonah "Jon", Habakkuk "Hab", Hebrews "Hb"; Proverbs has no "Prv". The edition
-     * "OWN" calls Jonah "Gn", Habakkuk "Hb" and Proverbs "Prv"; "OTH" uses the shared abbreviations.
+     * "OWN" calls Jonah "Gn" (full name "Giona"), Habakkuk "Hb" and Proverbs "Prv"; "OTH" uses the shared
+     * abbreviations.
      */
-    private function editionsValidator(array $requested): AstValidator
+    private function editionsValidator(array $requested, bool $editionBookNames = true): AstValidator
     {
         $books     = array_fill(0, 73, []);
         $books[0]  = [1 => ['Genesis', 'Gen | Gn', 'Genesis', 'Gen', 'Gn']];
@@ -373,7 +374,7 @@ final class AstValidatorTest extends TestCase
             'OWN' => $index(['Gen', 'Prv', 'Gn', 'Hb', 'Heb']),
             'OTH' => $index(['Gn', 'Prov', 'Jon', 'Hab', 'Hb']),
         ];
-        return new AstValidator($books, $indexes, $requested);
+        return new AstValidator($books, $indexes, $requested, false, $editionBookNames);
     }
 
     private function bookOf(AstValidator $validator, string $ref): ?int
@@ -382,9 +383,17 @@ final class AstValidatorTest extends TestCase
         return $validator->validate($query, $tokens)?->book;
     }
 
+    public function testWithoutBookNamesEditionTheSharedNamesDecide(): void
+    {
+        // the default: a name means what the shared names say, whatever the edition calls its books
+        $this->assertSame(65, $this->bookOf($this->editionsValidator(['OWN'], false), 'Hb1'));
+        $this->assertSame(1, $this->bookOf($this->editionsValidator(['OWN'], false), 'Gn1'));
+        $this->assertNull($this->bookOf($this->editionsValidator(['OWN'], false), 'Prv1'));
+        $this->assertNull($this->bookOf($this->editionsValidator(['OWN'], false), 'Giona1'));
+    }
+
     public function testAnAbbreviationOnlyTheEditionUsesIsItsBook(): void
     {
-        // NABRE's "Prv": not among the shared names, so the reader's "Prv1" was a 404
         $this->assertSame(24, $this->bookOf($this->editionsValidator(['OWN']), 'Prv1'));
         $this->assertSame(24, $this->bookOf($this->editionsValidator(['OWN']), 'prv 3,4'));
         $this->assertNull($this->bookOf($this->editionsValidator(['OTH']), 'Prv1'));
@@ -405,12 +414,26 @@ final class AstValidatorTest extends TestCase
         $this->assertSame(39, $this->bookOf($this->editionsValidator(['OWN']), 'Giona2'));
     }
 
-    public function testWithSeveralEditionsTheFirstThatNamesTheBookDecides(): void
+    public function testEditionsThatGiveTheNameToDifferentBooksAreRefused(): void
     {
-        $this->assertSame(39, $this->bookOf($this->editionsValidator(['OWN', 'OTH']), 'Gn1'));
-        $this->assertSame(1, $this->bookOf($this->editionsValidator(['OTH', 'OWN']), 'Gn1'));
-        // "Prv" is named only by the second edition
+        foreach ([['OWN', 'OTH'], ['OTH', 'OWN']] as $requested) {
+            $validator = $this->editionsValidator($requested);
+            $this->assertNull($this->bookOf($validator, 'Gn1'));
+            $errors = $validator->getErrors();
+            $this->assertCount(1, $errors);
+            $this->assertStringContainsString('The book Gn is not the same book in the requested editions', $errors[0]->message);
+            $this->assertStringContainsString('OWN: Giona', $errors[0]->message);
+            $this->assertStringContainsString('OTH: Genesis', $errors[0]->message);
+        }
+    }
+
+    public function testEditionsThatAgreeOrOnlyOneNamesTheBookDecide(): void
+    {
+        // both call Genesis "Gen"
+        $this->assertSame(1, $this->bookOf($this->editionsValidator(['OWN', 'OTH']), 'Gen1'));
+        // "Prv" is named only by OWN, in either order
         $this->assertSame(24, $this->bookOf($this->editionsValidator(['OTH', 'OWN']), 'Prv1'));
+        $this->assertSame(24, $this->bookOf($this->editionsValidator(['OWN', 'OTH']), 'Prv1'));
     }
 
     public function testANameNoEditionUsesFallsBackToTheSharedNames(): void
