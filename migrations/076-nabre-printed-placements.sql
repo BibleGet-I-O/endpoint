@@ -25,6 +25,36 @@
 --
 -- Run by Doctrine (src/Migrations/Version076NabrePrintedPlacements.php): no BEGIN/COMMIT.
 
+-- Every citation start of book:chapter:verse (any segment) whose printed_chapter is null, given `pc`; the rest of the
+-- document, the start's other keys included, as it was.
+CREATE OR REPLACE FUNCTION pg_temp.place_076(j jsonb, b int, c int, v int, pc int) RETURNS jsonb LANGUAGE plpgsql AS $fn$
+DECLARE
+    out jsonb;
+    k   text;
+    x   jsonb;
+BEGIN
+    IF jsonb_typeof(j) = 'array' THEN
+        SELECT coalesce(jsonb_agg(pg_temp.place_076(e, b, c, v, pc) ORDER BY i), '[]'::jsonb) INTO out
+          FROM jsonb_array_elements(j) WITH ORDINALITY AS t (e, i);
+        RETURN out;
+    END IF;
+    IF jsonb_typeof(j) <> 'object' THEN
+        RETURN j;
+    END IF;
+    out := '{}'::jsonb;
+    FOR k, x IN SELECT key, value FROM jsonb_each(j) LOOP
+        IF k = 'start' AND jsonb_typeof(x) = 'object' AND x->'book' = to_jsonb(b) AND x->'chapter' = to_jsonb(c)
+           AND x->'verse' = to_jsonb(v) AND x->'printed_chapter' = 'null'::jsonb THEN
+            x := jsonb_set(x, '{printed_chapter}', to_jsonb(pc));
+        ELSE
+            x := pg_temp.place_076(x, b, c, v, pc);
+        END IF;
+        out := out || jsonb_build_object(k, x);
+    END LOOP;
+    RETURN out;
+END
+$fn$;
+
 DO $mig$
 DECLARE
     p RECORD;
@@ -57,13 +87,8 @@ BEGIN
 
         UPDATE book_outline SET printed_chapter = p.printed
          WHERE edition = 'NABRE' AND book = p.book AND chapter = p.chapter AND verse = p.verse AND printed_chapter IS NULL;
-        -- jsonb prints an object's keys in a fixed order, so the citation's start reads the same in every row.
         UPDATE book_introduction
-           SET blocks = replace(blocks::text,
-                                format('{"book": %s, "verse": %s, "chapter": %s, "segment": null, "printed_chapter": null}',
-                                       p.book, p.verse, p.chapter),
-                                format('{"book": %s, "verse": %s, "chapter": %s, "segment": null, "printed_chapter": %s}',
-                                       p.book, p.verse, p.chapter, p.printed))::jsonb
+           SET blocks = pg_temp.place_076(blocks, p.book, p.chapter, p.verse, p.printed)
          WHERE edition = 'NABRE' AND jsonb_path_exists(blocks, 'strict $.**.start ? (@.book == $b && @.chapter == $c && @.verse == $v && @.printed_chapter == null)',
                                                        jsonb_build_object('b', p.book, 'c', p.chapter, 'v', p.verse));
     END LOOP;
@@ -76,3 +101,5 @@ BEGIN
     END IF;
 END
 $mig$;
+
+DROP FUNCTION pg_temp.place_076(jsonb, int, int, int, int);
