@@ -7,6 +7,15 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Fixed: NABRE Nm 25:19, Tb 6:1 and Dn 11:1 printed where the edition prints them
+
+- **Migration 076** records three more NABRE verses printed under another chapter's heading, found by scanning the
+  publisher's SCML for every verse that follows a heading other than its own chapter's: Nm 25:19 opens chapter 26,
+  Tb 6:1 closes chapter 5, Dn 11:1 closes chapter 10. Each row keeps its identity and gets `printed_chapter` (26, 5,
+  10); NABRE prints their bare number, so `verse_label` stays empty. The outline titles on Nm 25:19 and the
+  introductions' citations of Nm 25:19 and Tb 6:1 carry the printed chapter too. The scan found no other case besides
+  045's Job 10:1, Wis 12:1 and John 7:53.
+
 ### Added: `book_names=edition`, a book named as the requested edition names it
 
 - **`book_names`** (`/quote`, GET or POST): `shared` (the default) reads the book in `query` by the shared names of
