@@ -1515,6 +1515,31 @@
           "34 11": "1-45"
         }
       }
+    },
+    {
+      "id": "sir-prologue",
+      "kind": "chapter-count",
+      "summary": "Sirach's prologue (the grandson's foreword) is chapter 0, one verse, in the editions that print it as a block of its own: NABRE, CEI2008, NVBSE and VGCL (migration 065, #264; VGCL's was split off 1:1). BLPD and DRB have no prologue row; LUZZI and DIVCOM have no Sirach.",
+      "expect": {
+        "NABRE": {
+          "28 0": "1"
+        },
+        "CEI2008": {
+          "28 0": "1"
+        },
+        "NVBSE": {
+          "28 0": "1"
+        },
+        "VGCL": {
+          "28 0": "1"
+        },
+        "BLPD": {
+          "28 0": null
+        },
+        "DRB": {
+          "28 0": null
+        }
+      }
     }
   ]
 }
