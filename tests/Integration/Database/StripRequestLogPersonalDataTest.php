@@ -7,13 +7,13 @@ namespace BibleGet\Tests\Integration\Database;
 use BibleGet\Tests\Integration\DatabaseTestCase;
 
 /**
- * The drafted, destructive migration docs/future-migrations/049 (#97) on
+ * The destructive migration 049 (#97) on
  * copies of the request-log tables in a scratch schema; the shared real
  * tables are never touched.
  */
 final class StripRequestLogPersonalDataTest extends DatabaseTestCase
 {
-    private const string MIGRATION = __DIR__ . '/../../../docs/future-migrations/049-strip-personal-data-from-request-logs.sql';
+    private const string MIGRATION = __DIR__ . '/../../../migrations/049-strip-personal-data-from-request-logs.sql';
     private const string SCHEMA    = 'strip_pd_test';
 
     private const array PERSONAL = [
