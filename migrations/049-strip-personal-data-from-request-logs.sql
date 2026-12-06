@@ -11,9 +11,10 @@
 -- Most of these columns are NOT NULL DEFAULT '' on the imported tables
 -- (WHO_IP is nullable), so NOT NULL is dropped first, where present.
 --
--- Not in migrations/ on purpose: apply it by hand on staging, and on the
--- production copy of the database before go-live (move it into migrations/
--- when applied). Afterwards run VACUUM FULL on requests_log and every
+-- Applied by hand with psql (it predates Doctrine): on staging 2026-12-05,
+-- after the stripped archive of the request log was copied off-server (see
+-- docs/CHANGELOG.md). Still to apply on the production copy of the database
+-- before go-live. Afterwards run VACUUM FULL on requests_log and every
 -- requests_log__YYYY to give the space back (it cannot run inside the
 -- transaction below). v3's MariaDB log is not touched. Idempotent.
 

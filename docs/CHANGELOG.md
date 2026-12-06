@@ -7,6 +7,22 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Changed: migration 049 applied to staging; the request log archived before the first purge
+
+- **Migration 049** (personal columns of the request log emptied, `*_ip_when` indexes dropped) moves from
+  `docs/future-migrations/` into `migrations/`: it was applied to staging by hand on 2026-12-05 (no
+  personal value is left in any `requests_log*` table; `VACUUM FULL` brought them from 984 MB to 343 MB). It
+  is still to be applied to the production copy of the database before go-live.
+- Before that, and before the statistics cron's first purge (2027-01-01, which deletes the request log of
+  2014-2025 on staging, the only copy left: v3's MariaDB keeps none of it), the log of 2014 to November 2026
+  was archived off-server on the backup host (`/uploads/bibleget-archive/`), as a restorable SQL file with the
+  personal columns emptied and `DOMAIN` emptied where it was an IP address: 940,213 rows, checked by a test
+  restore. It keeps the raw rows of those months (time, query, origin, `APP_ID`, `DOMAIN`, `PLUGINVERSION`)
+  for a statistic the distiller does not compute yet. `RequestStatsDistiller` itself cannot replay them: it skips
+  the months the v3 import owns, and it classifies a row by its credential, which v3 rows lack (each would be
+  `anonymous`, with no domain), so it would not reproduce the imported client and probe breakdowns. Such a
+  statistic needs its own script that reads v3's columns.
+
 ### Fixed: NABRE Nm 25:19, Tb 6:1 and Dn 11:1 printed where the edition prints them
 
 - **Migration 076** records three more NABRE verses printed under another chapter's heading, found by scanning the
