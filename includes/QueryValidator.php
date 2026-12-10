@@ -98,6 +98,10 @@ class QUERY_VALIDATOR {
         return $validation;
     }
 
+    static private function referenceContainsInvalidCharacters( string $query ) : bool {
+        return preg_match( "/^[0-9,.\-]+$/", $query ) !== 1;
+    }
+
     static private function queryContainsNonConsecutiveVerses( string $query ) : bool {
         return strpos( $query, "." ) !== false;
     }
@@ -352,6 +356,13 @@ class QUERY_VALIDATOR {
 
             $matchedBook = self::matchBookInQuery( $this->currentQuery );
             if ( $this->validateAndSetBook( $matchedBook ) === false ) {
+                continue;
+            }
+
+            //after the book, a reference may contain only digits and the notation separators ( , . - )
+            if ( self::referenceContainsInvalidCharacters( $this->currentQuery ) ) {
+                $this->BBQUOTE->addErrorMessage( sprintf( 'The reference %s contains characters that are not allowed: after the book, only numbers and the separators , . - may be used.', $this->currentFullQuery ) );
+                $this->BBQUOTE->incrementBadQueryCount();
                 continue;
             }
 

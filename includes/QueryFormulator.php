@@ -243,6 +243,12 @@ class QUERY_FORMULATOR {
                 $matchedBook = $this->captureBookIndicator();
                 $this->setBook( $matchedBook );
 
+                //only digits and the notation separators may reach the SQL statement
+                if ( preg_match( "/^[0-9,.\-]+$/", $this->currentQuery ) !== 1 ) {
+                    $this->i++;
+                    continue;
+                }
+
                 $this->initSQLStatement();
 
                 $this->validateVerseOriginPreference();
