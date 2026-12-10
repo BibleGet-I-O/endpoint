@@ -529,7 +529,12 @@ class BIBLEGET_QUOTE {
 
         foreach ( $temp as $version ) {
             if ( isset( $this->DATA["forceversion"] ) && $this->DATA["forceversion"] === "true" ) {
-                $this->REQUESTED_VERSIONS[] = $version;
+                //the version becomes a table name, so even when forced it must be a plain identifier
+                if ( preg_match( "/^[A-Z0-9_]+$/", $version ) === 1 ) {
+                    $this->REQUESTED_VERSIONS[] = $version;
+                } else {
+                    $this->addErrorMessage( "Not a valid version: <" . $version . ">" );
+                }
             } else {
                 if ( $this->isValidVersion( $version ) ) {
                     $this->REQUESTED_VERSIONS[] = $version;
