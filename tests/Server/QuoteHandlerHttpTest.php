@@ -186,6 +186,7 @@ class QuoteHandlerHttpTest extends ServerTestCase
         self::assertStringContainsString('application/problem+json', $r['headers']['content-type']);
         $body = self::jsonBody($r['body']);
         self::assertStringContainsString('Mixed notation', $body['detail']);
+        self::assertStringContainsString('colon notation (Jn 3:16) or comma notation (Jn 3,16)', $body['detail']);
     }
 
     // ── Bot blocking ───────────────────────────────────────

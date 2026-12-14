@@ -293,7 +293,9 @@ class QuoteHandlerTest extends DatabaseTestCase
         $request = new ServerRequest('GET', '/v3/quote?query=John3:16.18&version=TEST1');
 
         $this->expectException(\BibleGet\Api\Http\Exception\ValidationException::class);
-        $this->expectExceptionMessage('Mixed notation');
+        $this->expectExceptionMessage(
+            'Mixed notations have been detected, please use either colon notation (Jn 3:16) or comma notation (Jn 3,16).'
+        );
         $handler->handle($request);
     }
 
