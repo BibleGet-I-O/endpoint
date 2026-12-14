@@ -184,8 +184,9 @@ class SimilarSearchHandler extends AbstractHandler
      */
     private function parseReference(string $reference): array
     {
-        // Match patterns like "Gen1:1", "1Sam3:4", "2Kgs5:10", "Ps51:3", "Song of Songs 1:1"
-        if (!preg_match('/^(\d?\s*[A-Za-z]+(?:\s+[A-Za-z]+)*)\s*(\d+)\s*[:,.]\s*(\d+)$/', $reference, $matches)) {
+        // Match patterns like "Gen1:1", "1Sam3:4", "2Kgs5:10", "Ps51:3", "Song of Songs 1:1", and book names in any
+        // script with their accents: an edition's own names ("Esdræ", "Giosuè", "I ad Corinthios"; migration 077)
+        if (!preg_match('/^(\d?\s*(?:\p{L}\p{M}*)+(?:\s+(?:\p{L}\p{M}*)+)*)\s*(\d+)\s*[:,.]\s*(\d+)$/u', $reference, $matches)) {
             throw new ValidationException(
                 'Invalid reference format: ' . $reference . '. Expected format: Book Chapter:Verse (e.g., Gen1:1, Ps51:3)'
             );
@@ -209,17 +210,17 @@ class SimilarSearchHandler extends AbstractHandler
      */
     private function resolveBookNumber(string $bookAbbrev, array $versionIndex): int
     {
-        $normalizedAbbrev = strtolower($bookAbbrev);
+        $normalizedAbbrev = mb_strtolower($bookAbbrev);
 
         foreach ($versionIndex['abbreviations'] as $idx => $abbrev) {
-            if (strtolower($abbrev) === $normalizedAbbrev) {
+            if (mb_strtolower($abbrev) === $normalizedAbbrev) {
                 return (int) $versionIndex['book_num'][$idx];
             }
         }
 
         // Also try matching against full book names
         foreach ($versionIndex['books'] as $idx => $fullname) {
-            if (strtolower($fullname) === $normalizedAbbrev) {
+            if (mb_strtolower($fullname) === $normalizedAbbrev) {
                 return (int) $versionIndex['book_num'][$idx];
             }
         }

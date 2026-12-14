@@ -232,6 +232,10 @@ CREATE TABLE IF NOT EXISTS "VGCL_idx" (
 INSERT INTO "VGCL_idx" (abbrev, fullname, chapters, verses_last, book) VALUES
 ('Gen', 'Genesis', 3, '10,8,5', 1),
 ('Exod', 'Exodus', 4, '22,25,22,31', 2),
+-- 1 Samuel and 1 Kings under the Nova Vulgata's names, as VGCL_idx held them before migration 077 renamed them
+-- I Regum and III Regum (PrintedBookNamesTest).
+('I Sam', 'I Samuelis', 2, '28,36', 9),
+('I Reg', 'I Regum', 2, '53,46', 11),
 ('Psal', 'Psalmorum', 55, '6,13,9,10,13,11,18,10,39,8,9,6,7,5,10,15,51,15,10,14,32,6,10,22,12,14,9,11,13,25,11,22,23,28,13,40,23,14,18,14,12,5,26,18,12,10,15,21,23,21,11,7,9,24,13', 23)
 ON CONFLICT DO NOTHING;
 
@@ -376,6 +380,10 @@ CREATE TABLE IF NOT EXISTS "DRB_idx" (
 -- DRB uses same Vulgate numbering as VGCL.
 INSERT INTO "DRB_idx" (abbrev, fullname, chapters, verses_last, book) VALUES
 ('Gen', 'Genesis', 3, '10,8,5', 1),
+-- 1 Samuel and 1 Kings under the NABRE's names, as DRB_idx held them before migration 077 renamed them 1 Kings and
+-- 3 Kings (PrintedBookNamesTest).
+('1Sam', '1 Samuel', 2, '28,36', 9),
+('1Kgs', '1 Kings', 2, '53,46', 11),
 ('Ps', 'Psalms', 55, '6,13,9,10,13,11,18,10,39,8,9,6,7,5,11,15,51,15,9,14,32,6,10,22,12,14,9,10,13,25,11,22,23,28,13,40,23,14,18,14,12,6,26,18,12,10,15,21,23,21,11,7,9,24,13', 23)
 ON CONFLICT DO NOTHING;
 

@@ -89,6 +89,26 @@ class SimilarSearchHandlerTest extends DatabaseTestCase
         $handler->handle($request);
     }
 
+    public function testAnAccentedBookNameIsParsed(): void
+    {
+        // An edition's own names may be accented ("Esdræ", VGCL, migration 077): parsed, then looked up (TEST1 has none).
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('Unknown book abbreviation: Esdræ');
+        $handler = $this->createHandler();
+        $request = ( new ServerRequest('GET', '/v3/search/similar') )
+            ->withQueryParams(['reference' => 'Esdræ1:1', 'version' => 'TEST1', 'model' => 'minilm']);
+        $handler->handle($request);
+    }
+
+    public function testAnAccentedBookNameResolvesWhateverItsCase(): void
+    {
+        $resolve = new \ReflectionMethod(SimilarSearchHandler::class, 'resolveBookNumber');
+        $index   = ['abbreviations' => ['Esr', 'Neh'], 'books' => ['Esdræ', 'Nehemiæ'], 'book_num' => ['15', '16']];
+        self::assertSame(15, $resolve->invoke($this->createHandler(), 'ESDRÆ', $index));
+        self::assertSame(16, $resolve->invoke($this->createHandler(), 'nehemiæ', $index));
+        self::assertSame(15, $resolve->invoke($this->createHandler(), 'esr', $index));
+    }
+
     public function testVerseWithoutEmbeddingThrows(): void
     {
         // Verse 10 should exist but have no embedding
