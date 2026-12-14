@@ -5165,7 +5165,7 @@
                                 },
                                 "originalquery": {
                                     "type": "string",
-                                    "description": "The original query (Bible reference indicated in the `query` parameter of the sent request) that the endpoint received, which produced this result. Will always be returned in EUROPEAN notation, even if the original query was actually in ENGLISH notation.",
+                                    "description": "The original query (Bible reference indicated in the `query` parameter of the sent request) that the endpoint received, which produced this result. Will always be returned in `EUROPEAN` (comma) notation, e.g. `Jn 3,16.18`, even if the original query was actually in `ENGLISH` (colon) notation, e.g. `Jn 3:16,18`.",
                                     "xml": {
                                         "attribute": true
                                     },
@@ -5221,7 +5221,7 @@
                                     "EUROPEAN",
                                     "MIXED"
                                 ],
-                                "description": "Feedback on the type of Bible quotation notation that the endpoint engine detected in the request. `ENGLISH` and `EUROPEAN` are valid values. `MIXED` means that the engine cannot detect a definite notation, and will most probably be accompanied by an error message.",
+                                "description": "Feedback on the type of Bible quotation notation that the endpoint engine detected in the request. `ENGLISH` (colon notation: `Jn 3:16,18`) and `EUROPEAN` (comma notation: `Jn 3,16.18`) are valid values. `MIXED` means that the engine cannot detect a definite notation, and will most probably be accompanied by an error message.",
                                 "example": "ENGLISH"
                             },
                             "bibleVersionsInfo": {
@@ -5295,7 +5295,7 @@
                                     "EUROPEAN",
                                     "MIXED"
                                 ],
-                                "description": "Feedback on the type of Bible quotation notation that the endpoint engine detected in the request. `ENGLISH` and `EUROPEAN` are valid values. `MIXED` means that the engine cannot detect a definite notation, and will most probably be accompanied by an error message.",
+                                "description": "Feedback on the type of Bible quotation notation that the endpoint engine detected in the request. `ENGLISH` (colon notation: `Jn 3:16,18`) and `EUROPEAN` (comma notation: `Jn 3,16.18`) are valid values. `MIXED` means that the engine cannot detect a definite notation, and will most probably be accompanied by an error message.",
                                 "xml": {
                                     "attribute": true
                                 }
@@ -5586,7 +5586,7 @@
                     },
                     "originalquery": {
                         "type": "string",
-                        "description": "The original query (Bible reference indicated in the `query` parameter of the sent request) that the endpoint received, which produced this result. Will always be in EUROPEAN notation, even if the actual original query was in ENGLISH notation.",
+                        "description": "The original query (Bible reference indicated in the `query` parameter of the sent request) that the endpoint received, which produced this result. Will always be in `EUROPEAN` (comma) notation, e.g. `Jn 3,16.18`, even if the actual original query was in `ENGLISH` (colon) notation, e.g. `Jn 3:16,18`.",
                         "xml": {
                             "attribute": true
                         },
@@ -20475,11 +20475,11 @@
                 "examples": {
                     "internationalNotation": {
                         "value": "Genesis1,1-5.7-9",
-                        "summary": "International style Bible citation notation"
+                        "summary": "Comma notation: comma between chapter and verse, dot between verses"
                     },
                     "englishNotation": {
                         "value": "Genesis1:1-5,7-9",
-                        "summary": "English style Bible citation notation"
+                        "summary": "Colon notation: colon between chapter and verse, comma between verses"
                     },
                     "chainedQueries": {
                         "value": "John3:16;1John4:7-8",

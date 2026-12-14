@@ -73,7 +73,7 @@ class QuoteHandler extends AbstractHandler
         $ctx->queryStrClean();
 
         if ($ctx->detectedNotation === 'MIXED') {
-            throw new ValidationException('Mixed notations have been detected, please use either english or european notation.');
+            throw new ValidationException('Mixed notations have been detected, please use either colon notation (Jn 3:16) or comma notation (Jn 3,16).');
         }
 
         $validator = new QueryValidator($ctx);

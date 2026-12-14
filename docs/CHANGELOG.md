@@ -7,6 +7,16 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Changed: the two citation notations are called colon notation and comma notation
+
+- The human-readable names of the notations change: "English notation" is now **colon notation** (`Jn 3:16,18`:
+  colon between chapter and verse, comma between verses), "European" or "International notation" is now **comma
+  notation** (`Jn 3,16.18`: comma between chapter and verse, dot between verses). The `/quote` error for a mixed
+  notation now reads "Mixed notations have been detected, please use either colon notation (Jn 3:16) or comma
+  notation (Jn 3,16)."; `openapi.json` and the README describe the notations by the new names, and the README links
+  to the wiki page [Citation Notation](https://github.com/BibleGet-I-O/endpoint/wiki/Citation-Notation).
+- The API's values do not change: `detectedNotation` is still `ENGLISH`, `EUROPEAN` or `MIXED`.
+
 ### Changed: migration 049 applied to staging; the request log archived before the first purge
 
 - **Migration 049** (personal columns of the request log emptied, `*_ip_when` indexes dropped) moves from
