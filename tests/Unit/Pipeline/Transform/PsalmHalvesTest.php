@@ -182,6 +182,7 @@ final class PsalmHalvesTest extends TestCase
             'a letter that names no half'  => [self::lettered(9, 'C', null, 1), 'Psalm 9C'],
             'a verse past the half'        => [self::lettered(9, 'A', null, 25), '9A'],
             'a verse past 113A'            => [self::lettered(113, 'A', null, 9), '113A'],
+            'two lettered numbers'         => [self::lettered(9, 'AC', 9, 1), '9A (9C)'],
         ];
     }
 

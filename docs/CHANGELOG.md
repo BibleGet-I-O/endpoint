@@ -17,8 +17,8 @@ Deprecated / Fixed / Removed / Security where applicable.
   numberings, so `numbering=edition` reads it the same way (a range's unlettered end keeps the edition's own number:
   `Ps9B,3-22,1` runs to VGCL 22:1). A range may run from one half to the other (`Ps113A,1-113B,3`). Any other letter,
   or A/B on any other psalm or book (`Ps9C`, `Ps21B`), a second number that is neither the half's Hebrew nor its
-  Vulgate number (`113B (114)`), or a verse outside the half named (`9A,25`, `147A,15`) is an error that names the
-  reference. Before, the letter was a notation error, and clients had to
+  Vulgate number (`113B (114)`), a letter on both numbers (`9A (9C)`), or a verse outside the half named (`9A,25`,
+  `147A,15`) is an error that names the reference. Before, the letter was a notation error, and clients had to
   drop it and send the Hebrew number.
 
 ### Fixed: DRB and VGCL name their books as they are printed (migration 077)

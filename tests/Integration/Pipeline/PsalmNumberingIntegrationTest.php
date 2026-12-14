@@ -252,4 +252,15 @@ class PsalmNumberingIntegrationTest extends DatabaseTestCase
         self::assertEmpty($ctx->results);
         self::assertStringContainsString('Psalm 9C', print_r($ctx->errors, true));
     }
+
+    /**
+     * #303 review: two lettered numbers are refused by name, not as a notation error.
+     */
+    public function testTwoLetteredNumbersAreAnErrorNamingThem(): void
+    {
+        $ctx = $this->executePipeline('Ps9A(9C),1', 'VGCL');
+
+        self::assertEmpty($ctx->results);
+        self::assertStringContainsString('9A (9C)', print_r($ctx->errors, true));
+    }
 }

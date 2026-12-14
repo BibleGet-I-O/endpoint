@@ -277,7 +277,8 @@ final class ReferenceParser
     /**
      * chapter → CHAPTER_NUMBER CHAPTER_HALF? altChapter?, at a CHAPTER_NUMBER: the chapter, the alternate chapter
      * and the psalm half, with the lettered number as the chapter wherever it is written ("Psalm 115 (113B)" is
-     * 113B glossed 115). Only one of the two numbers may carry a letter.
+     * 113B glossed 115). When both carry one ("9A (9C)"), the half holds both letters, chapter's first, for
+     * PsalmNumbering::halfErrors to refuse by name.
      *
      * @return array{int, ?int, ?string}
      */
@@ -292,10 +293,7 @@ final class ReferenceParser
             return [$chapter, $alternate, $half];
         }
         if ($half !== null) {
-            throw new ParseException(
-                sprintf('Only one of the two psalm numbers may name a half, at position %d', $this->current()->position),
-                $this->current()->position
-            );
+            return [$chapter, $alternate, $half . $alternateHalf];
         }
         return [(int) $alternate, $chapter, $alternateHalf];
     }

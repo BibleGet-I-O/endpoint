@@ -287,10 +287,14 @@ final class ReferenceParserTest extends TestCase
         $this->assertNull($seg->half);
     }
 
-    public function testTwoLetteredNumbersAreRefused(): void
+    public function testTwoLetteredNumbersKeepBothLettersForTheValidator(): void
     {
-        $this->expectException(ParseException::class);
-        $this->parse('Ps113B(115A),3');
+        // Refused by name in PsalmNumbering::halfErrors, not as a notation error.
+        $seg = $this->parse('Ps9A(9C),1')->segments[0];
+        $this->assertInstanceOf(VerseRef::class, $seg);
+        $this->assertSame(9, $seg->chapter);
+        $this->assertSame(9, $seg->alternateChapter);
+        $this->assertSame('AC', $seg->half);
     }
 
     // ── Parse exception on invalid input ──────────────────────────
