@@ -22,6 +22,8 @@ Deprecated / Fixed / Removed / Security where applicable.
   does. The website's reader builds its URLs from these names, so a DRB or VGCL book's URL changes with it.
 - The migration fails if two books of one edition would share a name or an abbreviation. `PrintedBookNamesTest`
   pins the shifted names both ways.
+- `/search/similar` reads a `reference` whose book name has accents or letters beyond ASCII (`Esdræ1:1`, `Giosuè1:1`),
+  and matches an edition's names whatever their case (`ESDRÆ`); it took only `[A-Za-z]` names before.
 
 ### Changed: the two citation notations are called colon notation and comma notation
 
