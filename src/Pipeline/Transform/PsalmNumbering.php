@@ -85,6 +85,117 @@ final class PsalmNumbering
     ];
 
     /**
+     * The halves of a psalm that liturgical books cite by a letter (#303), by the number the letter is written on:
+     * number => [letter => [Hebrew chapter, Vulgate chapter, first Hebrew verse, last Hebrew verse]].
+     * 9 and 113 are Vulgate psalms that the Hebrew splits in two, so each half is a whole Hebrew psalm; 147 is a
+     * Hebrew psalm that the Vulgate splits, so each half is a span of its verses. Either way the verses of a half are
+     * numbered as in the Hebrew psalm: the Ordo's "Ps 113 B, 3-4" is Hebrew 115:3-4.
+     */
+    private const HALVES = [
+        9   => ['A' => [9, 9, 1, 21], 'B' => [10, 9, 1, 18]],
+        113 => ['A' => [114, 113, 1, 8], 'B' => [115, 113, 1, 18]],
+        147 => ['A' => [147, 146, 1, 11], 'B' => [147, 147, 12, 20]],
+    ];
+
+    /**
+     * Whether a reference of the query names a psalm half (#303), before or after readHalves. Such a query names
+     * the same verses in either numbering, so it is read as Hebrew even with numbering=edition.
+     */
+    public static function hasHalves(BibleQuery $query): bool
+    {
+        foreach (self::refs($query) as $ref) {
+            if ($ref->half !== null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * What is wrong with the psalm halves of a query read by the parser: a letter on another book, or on a psalm
+     * that is not cited by halves; a second number that is neither the Hebrew nor the Vulgate number of the half;
+     * a verse of 147 outside the half that is named. One [message, position] per wrong reference.
+     *
+     * @return list<array{string, int}>
+     */
+    public static function halfErrors(BibleQuery $query): array
+    {
+        $errors = [];
+        foreach (self::refs($query) as $ref) {
+            if ($ref->half === null) {
+                continue;
+            }
+            $named = $ref->chapter . $ref->half;
+            $half  = $query->book === self::PSALMS_BOOK_NUM ? ( self::HALVES[$ref->chapter][$ref->half] ?? null ) : null;
+            if ($query->book !== self::PSALMS_BOOK_NUM) {
+                $message = sprintf('A chapter is cited by a half (%s), but only Psalms 9, 113 and 147 are: 9A, 9B, 113A, 113B, 147A, 147B', $named);
+            } elseif ($half === null) {
+                $message = sprintf('Psalm %s does not exist: only Psalms 9, 113 and 147 are cited by halves (9A, 9B, 113A, 113B, 147A, 147B)', $named);
+            } elseif ($ref->alternateChapter !== null && !in_array($ref->alternateChapter, [$half[0], $half[1]], true)) {
+                $message = sprintf('Psalm %s is Hebrew %d and Vulgate %d, not %d', $named, $half[0], $half[1], $ref->alternateChapter);
+            } elseif ($ref->chapter === 147 && $ref->verse !== null && ( $ref->verse < $half[2] || $ref->verse > $half[3] )) {
+                $message = sprintf('Psalm %s has the verses %d-%d of Hebrew 147, not verse %d', $named, $half[2], $half[3], $ref->verse);
+            } else {
+                continue;
+            }
+            $errors[] = [$message, $ref->position];
+        }
+        return $errors;
+    }
+
+    /**
+     * The query with every psalm half (#303) read as the Hebrew reference it names: the Hebrew chapter, the verse
+     * as written, no alternate chapter; a whole half of 147 becomes the span of its verses ("147B" is 147:12-20).
+     * The half stays on each reference as the mark of a lettered one (hasHalves). Check halfErrors first: a half
+     * that names nothing is left as it is.
+     */
+    public function readHalves(BibleQuery $query): BibleQuery
+    {
+        if (!self::hasHalves($query)) {
+            return $query;
+        }
+
+        $segments = [];
+        foreach ($query->segments as $segment) {
+            if ($segment instanceof VerseRange) {
+                $segments[] = new VerseRange($this->readHalf($segment->from, true), $this->readHalf($segment->to, false));
+                continue;
+            }
+            $segments[] = $segment->verse === null && $segment->half !== null && $segment->chapter === 147
+                ? new VerseRange($this->readHalf($segment, true), $this->readHalf($segment, false))
+                : $this->readHalf($segment, true);
+        }
+
+        return new BibleQuery($query->book, $segments);
+    }
+
+    /**
+     * @param bool $isStart Whether $ref opens a span: a whole half of 147 then starts on its first verse, else ends
+     *                      on its last.
+     */
+    private function readHalf(VerseRef $ref, bool $isStart): VerseRef
+    {
+        $half = self::HALVES[$ref->chapter][$ref->half ?? ''] ?? null;
+        if ($half === null) {
+            return $ref;
+        }
+        $verse = $ref->verse ?? ( $ref->chapter === 147 ? ( $isStart ? $half[2] : $half[3] ) : null );
+        return new VerseRef($ref->book, $half[0], null, $verse, $ref->partialSuffix, $ref->position, $ref->half);
+    }
+
+    /**
+     * @return list<VerseRef>
+     */
+    private static function refs(BibleQuery $query): array
+    {
+        $refs = [];
+        foreach ($query->segments as $segment) {
+            array_push($refs, ...( $segment instanceof VerseRange ? [$segment->from, $segment->to] : [$segment] ));
+        }
+        return $refs;
+    }
+
+    /**
      * The Hebrew number of a Psalm reference: its only number, or the larger of its two.
      */
     public static function hebrewChapter(VerseRef $ref): int

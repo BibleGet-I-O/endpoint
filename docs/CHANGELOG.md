@@ -7,6 +7,18 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Added: lettered psalm numbers, as liturgical books print them (#303)
+
+- `/quote` reads the half of a psalm that lectionaries name by a letter, with or without a space and in either
+  position of a two-number citation: `Sal 113B (115), 3-4`, `Ps 113 B, 3-4. 5-6` (*Ordo Lectionum Missae*),
+  `Ps 147 (147B), 12-13` (AELF), `Psalm 115 (113B)`. 9A and 9B are Hebrew 9 and 10, 113A and 113B Hebrew 114 and
+  115, 147A and 147B Hebrew 147:1-11 and 147:12-20; the verses are the Hebrew psalm's, so `113B,3` is Hebrew 115:3
+  (VGCL 113:11). A whole half of 147 is its verses (`Ps147B` is 147:12-20). The letter names the same psalm in both
+  numberings, so `numbering=edition` reads it the same way. A letter on any other psalm or book, a second number
+  that is neither the half's Hebrew nor its Vulgate number (`113B (114)`), or a verse of 147 outside the half
+  named (`147A,15`) is an error that names the reference. Before, the letter was a notation error, and clients had to
+  drop it and send the Hebrew number.
+
 ### Fixed: DRB and VGCL name their books as they are printed (migration 077)
 
 - **Migration 077** gives `"DRB_idx"` and `"VGCL_idx"` the names and abbreviations their editions print. DRB held the

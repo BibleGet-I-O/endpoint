@@ -14,6 +14,7 @@ enum TokenType: string
     case CHAPTER_NUMBER       = 'CHAPTER_NUMBER';
     case VERSE_NUMBER         = 'VERSE_NUMBER';
     case PARTIAL_VERSE_SUFFIX = 'PARTIAL_VERSE_SUFFIX';
+    case CHAPTER_HALF         = 'CHAPTER_HALF';
 
     // ── Psalm dual numbering ────────────────────────────────────
     case OPEN_PARENTHESIS  = 'OPEN_PARENTHESIS';

@@ -245,6 +245,54 @@ final class ReferenceParserTest extends TestCase
         $this->assertSame(1, $seg->verse);
     }
 
+    // ── Lettered psalm numbers (#303) ─────────────────────────────
+
+    public function testAHalfLetterIsKeptOnTheReference(): void
+    {
+        $seg = $this->parse('Ps113B,3')->segments[0];
+        $this->assertInstanceOf(VerseRef::class, $seg);
+        $this->assertSame(113, $seg->chapter);
+        $this->assertNull($seg->alternateChapter);
+        $this->assertSame('B', $seg->half);
+        $this->assertSame(3, $seg->verse);
+    }
+
+    public function testTheLetteredNumberIsTheChapterWhereverItIsWritten(): void
+    {
+        // "Psalm 115 (113B)": the half belongs to 113, so 113 is the chapter and 115 its gloss.
+        $seg = $this->parse('Psalm115(113B),3')->segments[0];
+        $this->assertInstanceOf(VerseRef::class, $seg);
+        $this->assertSame(113, $seg->chapter);
+        $this->assertSame(115, $seg->alternateChapter);
+        $this->assertSame('B', $seg->half);
+    }
+
+    public function testVersesOfAHalfKeepTheHalf(): void
+    {
+        // The Ordo's "Ps 113 B, 3-4. 5-6": every verse is of 113B.
+        $q = $this->parse('Ps113B,3-4.5-6');
+        $this->assertCount(2, $q->segments);
+        foreach ($q->segments as $seg) {
+            $this->assertInstanceOf(VerseRange::class, $seg);
+            $this->assertSame('B', $seg->from->half);
+            $this->assertSame('B', $seg->to->half);
+            $this->assertSame(113, $seg->to->chapter);
+        }
+    }
+
+    public function testAReferenceWithoutALetterHasNoHalf(): void
+    {
+        $seg = $this->parse('Psalm51(50),1')->segments[0];
+        $this->assertInstanceOf(VerseRef::class, $seg);
+        $this->assertNull($seg->half);
+    }
+
+    public function testTwoLetteredNumbersAreRefused(): void
+    {
+        $this->expectException(ParseException::class);
+        $this->parse('Ps113B(115A),3');
+    }
+
     // ── Parse exception on invalid input ──────────────────────────
 
     public function testNoBookProducesZeroBookIndex(): void

@@ -7,7 +7,10 @@ namespace BibleGet\Api\Pipeline\Ast;
 final class VerseRef
 {
     /**
-     * @param int $position Byte offset in the original input string for error reporting
+     * @param int     $position Byte offset in the original input string for error reporting
+     * @param ?string $half     The half of a psalm that $chapter names, "A" or "B", as liturgical books letter
+     *                          9, 113 and 147 (#303); after PsalmNumbering::readHalves, it marks a reference
+     *                          read from such a letter, whose chapter and verse are then Hebrew.
      */
     public function __construct(
         public readonly int $book,
@@ -16,6 +19,7 @@ final class VerseRef
         public readonly ?int $verse = null,
         public readonly ?string $partialSuffix = null,
         public readonly int $position = -1,
+        public readonly ?string $half = null,
     ) {
     }
 }

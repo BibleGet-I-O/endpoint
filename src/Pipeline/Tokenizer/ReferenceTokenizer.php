@@ -191,7 +191,29 @@ final class ReferenceTokenizer
         // After emitting a number, check for partial verse suffix (lowercase letter immediately after)
         if ($type === TokenType::VERSE_NUMBER) {
             $this->readPartialVerseSuffix();
+        } else {
+            $this->readChapterHalf();
         }
+    }
+
+    /**
+     * Read the capital letter that names a half of a psalm, right after a chapter number (#303).
+     *
+     * Lectionaries that number the Psalter by the Vulgate name the parts of a psalm that one
+     * numbering joins and the other splits: "113A", "113B", "147B", "9A". By now spaces are gone
+     * and the query is in proper case, so "113 B" arrives as "113b": the letter is read in either
+     * case, as one CHAPTER_HALF token, "A" or "B". It must stand alone, so a letter that starts a
+     * word ("9Bar") is left for the book-name reader. Which numbers take a half is checked once
+     * the book is known (PsalmNumbering::halfErrors). A verse letter follows a verse number
+     * ("3b"), never a chapter number, so the two never meet.
+     */
+    private function readChapterHalf(): void
+    {
+        if (preg_match('/\G[ab](?![\p{L}\p{M}])/iu', $this->input, $m, 0, $this->pos) !== 1) {
+            return;
+        }
+        $this->tokens[] = new Token(TokenType::CHAPTER_HALF, strtoupper($m[0]), $this->pos);
+        $this->pos++;
     }
 
     private function isBookNumericPrefix(string $numStr): bool
@@ -346,6 +368,7 @@ final class ReferenceTokenizer
 
         if ($numStr !== '') {
             $this->tokens[] = new Token(TokenType::ALTERNATE_CHAPTER, $numStr, $startPos);
+            $this->readChapterHalf();
         }
 
         // Consume closing parenthesis

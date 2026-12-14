@@ -21,12 +21,16 @@ use BibleGet\Api\Pipeline\Tokenizer\TokenType;
  *   segment     → chapterRef (RANGE_SEPARATOR rangeTarget (RANGE_SEPARATOR verse)?)?
  *                 (the trailing "-verse" only after a rangeTarget that names its chapter and verse:
  *                 "1,1-2,1-2" is 1,1-2,2)
- *   chapterRef  → CHAPTER_NUMBER altChapter? (CHAPTER_VERSE_SEPARATOR verse)?
- *   rangeTarget → CHAPTER_NUMBER altChapter? (CHAPTER_VERSE_SEPARATOR verse)?
+ *   chapterRef  → chapter (CHAPTER_VERSE_SEPARATOR verse)?
+ *   rangeTarget → chapter (CHAPTER_VERSE_SEPARATOR verse)?
  *               | verse
  *   verseRef    → verse (RANGE_SEPARATOR verse)?
  *   verse       → VERSE_NUMBER PARTIAL_VERSE_SUFFIX?
- *   altChapter  → OPEN_PARENTHESIS ALTERNATE_CHAPTER CLOSE_PARENTHESIS
+ *   chapter     → CHAPTER_NUMBER CHAPTER_HALF? altChapter?
+ *   altChapter  → OPEN_PARENTHESIS ALTERNATE_CHAPTER CHAPTER_HALF? CLOSE_PARENTHESIS
+ *
+ * A psalm half ("113B", "Psalm 115 (113B)", #303) is kept on the VerseRef with the number it
+ * belongs to as the chapter, and the other number, if any, as the alternate chapter.
  */
 final class ReferenceParser
 {
@@ -113,11 +117,8 @@ final class ReferenceParser
             return null;
         }
 
-        $chapterPos = $this->current()->position;
-        $chapter    = (int) $this->current()->value;
-        $this->advance();
-
-        $alternateChapter = $this->parseAltChapter();
+        $chapterPos                          = $this->current()->position;
+        [$chapter, $alternateChapter, $half] = $this->parseChapter();
 
         $verse       = null;
         $verseSuffix = null;
@@ -133,14 +134,14 @@ final class ReferenceParser
             [$verse, $verseSuffix] = $this->parseVerse();
         }
 
-        $fromRef = new VerseRef($this->book, $chapter, $alternateChapter, $verse, $verseSuffix, $chapterPos);
+        $fromRef = new VerseRef($this->book, $chapter, $alternateChapter, $verse, $verseSuffix, $chapterPos, $half);
 
         // Check for range
         if ($this->check(TokenType::RANGE_SEPARATOR)) {
             $sepPos = $this->current()->position;
             $this->advance(); // consume "-"
             $namesChapter = $this->check(TokenType::CHAPTER_NUMBER);
-            $toRef        = $this->parseRangeTarget($chapter, $alternateChapter);
+            $toRef        = $this->parseRangeTarget($fromRef);
             if ($toRef === null) {
                 throw new ParseException(
                     sprintf('Expected chapter or verse number after range separator at position %d', $sepPos),
@@ -182,18 +183,15 @@ final class ReferenceParser
                 $sepPos
             );
         }
-        return new VerseRef($this->book, $end->chapter, $end->alternateChapter, $verse, $verseSuffix, $versePos);
+        return new VerseRef($this->book, $end->chapter, $end->alternateChapter, $verse, $verseSuffix, $versePos, $end->half);
     }
 
-    private function parseRangeTarget(int $fromChapter, ?int $fromAltChapter): ?VerseRef
+    private function parseRangeTarget(VerseRef $from): ?VerseRef
     {
-        // rangeTarget → CHAPTER_NUMBER altChapter? (CHAPTER_VERSE_SEPARATOR verse)? | verse
+        // rangeTarget → chapter (CHAPTER_VERSE_SEPARATOR verse)? | verse
         if ($this->check(TokenType::CHAPTER_NUMBER)) {
-            $chapterPos = $this->current()->position;
-            $chapter    = (int) $this->current()->value;
-            $this->advance();
-
-            $alternateChapter = $this->parseAltChapter();
+            $chapterPos                          = $this->current()->position;
+            [$chapter, $alternateChapter, $half] = $this->parseChapter();
 
             $verse       = null;
             $verseSuffix = null;
@@ -209,14 +207,14 @@ final class ReferenceParser
                 [$verse, $verseSuffix] = $this->parseVerse();
             }
 
-            return new VerseRef($this->book, $chapter, $alternateChapter, $verse, $verseSuffix, $chapterPos);
+            return new VerseRef($this->book, $chapter, $alternateChapter, $verse, $verseSuffix, $chapterPos, $half);
         }
 
         if ($this->check(TokenType::VERSE_NUMBER)) {
             $versePos              = $this->current()->position;
             [$verse, $verseSuffix] = $this->parseVerse();
             // Same chapter as the "from" side
-            return new VerseRef($this->book, $fromChapter, $fromAltChapter, $verse, $verseSuffix, $versePos);
+            return new VerseRef($this->book, $from->chapter, $from->alternateChapter, $verse, $verseSuffix, $versePos, $from->half);
         }
 
         return null;
@@ -233,11 +231,11 @@ final class ReferenceParser
 
         // We need the current chapter context from the first segment.
         // The chapter is inherited from the last segment's chapter.
-        [$chapter, $alternateChapter] = $this->inferCurrentChapter();
-        $versePos                     = $this->current()->position;
+        [$chapter, $alternateChapter, $half] = $this->inferCurrentChapter();
+        $versePos                            = $this->current()->position;
 
         [$verse, $verseSuffix] = $this->parseVerse();
-        $fromRef               = new VerseRef($this->book, $chapter, $alternateChapter, $verse, $verseSuffix, $versePos);
+        $fromRef               = new VerseRef($this->book, $chapter, $alternateChapter, $verse, $verseSuffix, $versePos, $half);
 
         if ($this->check(TokenType::RANGE_SEPARATOR)) {
             $sepPos = $this->current()->position;
@@ -250,7 +248,7 @@ final class ReferenceParser
             }
             $toPos                = $this->current()->position;
             [$toVerse, $toSuffix] = $this->parseVerse();
-            $toRef                = new VerseRef($this->book, $chapter, $alternateChapter, $toVerse, $toSuffix, $toPos);
+            $toRef                = new VerseRef($this->book, $chapter, $alternateChapter, $toVerse, $toSuffix, $toPos, $half);
             return new VerseRange($fromRef, $toRef);
         }
 
@@ -276,10 +274,49 @@ final class ReferenceParser
         return [$verse, $suffix];
     }
 
-    private function parseAltChapter(): ?int
+    /**
+     * chapter → CHAPTER_NUMBER CHAPTER_HALF? altChapter?, at a CHAPTER_NUMBER: the chapter, the alternate chapter
+     * and the psalm half, with the lettered number as the chapter wherever it is written ("Psalm 115 (113B)" is
+     * 113B glossed 115). Only one of the two numbers may carry a letter.
+     *
+     * @return array{int, ?int, ?string}
+     */
+    private function parseChapter(): array
+    {
+        $chapter = (int) $this->current()->value;
+        $this->advance();
+        $half = $this->parseHalf();
+
+        [$alternate, $alternateHalf] = $this->parseAltChapter();
+        if ($alternateHalf === null) {
+            return [$chapter, $alternate, $half];
+        }
+        if ($half !== null) {
+            throw new ParseException(
+                sprintf('Only one of the two psalm numbers may name a half, at position %d', $this->current()->position),
+                $this->current()->position
+            );
+        }
+        return [(int) $alternate, $chapter, $alternateHalf];
+    }
+
+    private function parseHalf(): ?string
+    {
+        if (!$this->check(TokenType::CHAPTER_HALF)) {
+            return null;
+        }
+        $half = $this->current()->value;
+        $this->advance();
+        return $half;
+    }
+
+    /**
+     * @return array{?int, ?string} The alternate chapter and the half it names, if any.
+     */
+    private function parseAltChapter(): array
     {
         if (!$this->check(TokenType::OPEN_PARENTHESIS)) {
-            return null;
+            return [null, null];
         }
         $openPos = $this->current()->position;
         $this->advance(); // consume "("
@@ -292,6 +329,7 @@ final class ReferenceParser
         }
         $alt = (int) $this->current()->value;
         $this->advance();
+        $half = $this->parseHalf();
 
         if (!$this->check(TokenType::CLOSE_PARENTHESIS)) {
             throw new ParseException(
@@ -301,32 +339,30 @@ final class ReferenceParser
         }
         $this->advance(); // consume ")"
 
-        return $alt;
+        return [$alt, $half];
     }
 
     /**
      * Infer the current chapter from previously parsed tokens.
      * Walks backward through the token stream to find the last CHAPTER_NUMBER,
      * together with the alternate chapter written right after it, if any: in
-     * "Psalm 88 (89), 2-3.4" verse 4 belongs to 88 (89), not to a bare 88 (#210).
+     * "Psalm 88 (89), 2-3.4" verse 4 belongs to 88 (89), not to a bare 88 (#210), and in "Ps 113 B, 3-4. 5-6"
+     * verse 5 to 113B (#303). Those tokens were parsed already, so they are read again here, not checked.
      *
-     * @return array{int, ?int}
+     * @return array{int, ?int, ?string}
      */
     private function inferCurrentChapter(): array
     {
         for ($i = $this->pos - 1; $i >= 0; $i--) {
             if ($this->tokens[$i]->type === TokenType::CHAPTER_NUMBER) {
-                $alternate = null;
-                if (
-                    ( $this->tokens[$i + 1] ?? null )?->type === TokenType::OPEN_PARENTHESIS
-                    && ( $this->tokens[$i + 2] ?? null )?->type === TokenType::ALTERNATE_CHAPTER
-                ) {
-                    $alternate = (int) $this->tokens[$i + 2]->value;
-                }
-                return [(int) $this->tokens[$i]->value, $alternate];
+                $resume    = $this->pos;
+                $this->pos = $i;
+                $chapter   = $this->parseChapter();
+                $this->pos = $resume;
+                return $chapter;
             }
         }
-        return [1, null];
+        return [1, null, null];
     }
 
     private function current(): Token
