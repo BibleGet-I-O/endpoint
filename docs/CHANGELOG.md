@@ -7,6 +7,22 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Fixed: DRB and VGCL name their books as they are printed (migration 077)
+
+- **Migration 077** gives `"DRB_idx"` and `"VGCL_idx"` the names and abbreviations their editions print. DRB held the
+  NABRE's English names (`1 Samuel`, `Ezra`, `Revelation`), VGCL the Nova Vulgata's (`I Samuelis`, `Esdrae`); both
+  print the Vulgate's names, whose numbers are shifted: their 1-2 Kings are 1-2 Samuel, 3-4 Kings are 1-2 Kings, 1-2
+  Esdras are Ezra and Nehemiah. DRB now follows drbo.org (`1 Kings`, `3 Kings`, `1 Paralipomenon`, `Tobias`,
+  `Isaias`, `Apocalypse`; abbreviations in the Catholic Encyclopedia's forms, `1Kgs`, `1Par`, `Ecclus`, `Apoc`), VGCL
+  the Clementine Vulgate Project (`I Regum`, `III Regum`, `Esdræ`, `Nehemiæ`, `Psalmi`; its abbreviations, `1Rg`,
+  `3Rg`, `Esr`, `Apc`). With `book_names=edition`, `1 Kings` in DRB and `I Regum` in VGCL are now 1 Samuel and
+  `3 Kings` / `III Regum` 1 Kings, as the editions print them; before, `book_names=edition` could not read them. By
+  the shared names (the default) nothing changes: `1 Kings` and `I Regum` are always 1 Kings.
+- Quote and search answers in DRB and VGCL carry the new names (`book`, `bookabbrev`), as `/metadata/versionindex`
+  does. The website's reader builds its URLs from these names, so a DRB or VGCL book's URL changes with it.
+- The migration fails if two books of one edition would share a name or an abbreviation. `PrintedBookNamesTest`
+  pins the shifted names both ways.
+
 ### Changed: the two citation notations are called colon notation and comma notation
 
 - The human-readable names of the notations change: "English notation" is now **colon notation** (`Jn 3:16,18`:
