@@ -58,12 +58,6 @@ final class AstValidator
     /** Psalm numbers are each edition's own (numbering=edition), not Hebrew. */
     private bool $editionNumbering;
 
-    /**
-     * How the query being validated reads its psalm numbers: as each edition's own (numbering=edition), unless it
-     * names a psalm half, which is the same psalm in either numbering (#303).
-     */
-    private bool $editionReading = false;
-
     /** A book name is looked up first as the requested editions name their books (book_names=edition). */
     private bool $editionBookNames;
 
@@ -166,9 +160,9 @@ final class AstValidator
         if (!empty($this->errors)) {
             return null;
         }
-        $resolvedQuery        = $this->psalmNumbering->readHalves($resolvedQuery);
-        $this->editionReading = $this->editionNumbering && !PsalmNumbering::hasHalves($resolvedQuery);
-        if ($this->editionReading) {
+        // Psalm halves (#303) become the Hebrew references they name; each reading below resolves them from Hebrew.
+        $resolvedQuery = $this->psalmNumbering->readHalves($resolvedQuery);
+        if ($this->editionNumbering) {
             $this->validateEditionReadings($resolvedQuery, $nonZeroBookIdx);
         } else {
             // Shape (numbers >= 1, ranges in order), once, on the reference as written
@@ -223,7 +217,7 @@ final class AstValidator
      */
     private function stored(BibleQuery $query, string $variant): BibleQuery
     {
-        return $this->editionReading
+        return $this->editionNumbering
             ? $this->psalmNumbering->editionChapters($query, $variant)
             : $this->psalmNumbering->resolve($query, $variant);
     }
@@ -367,7 +361,7 @@ final class AstValidator
                         sprintf('Invalid verse number: %d. Verses must be 1 or greater.', $ref->verse),
                         $ref->position
                     );
-                } elseif (!$this->editionReading && $query->book === PsalmNumbering::PSALMS_BOOK_NUM && $ref->verse !== null) {
+                } elseif (!$this->editionNumbering && $query->book === PsalmNumbering::PSALMS_BOOK_NUM && $ref->verse !== null) {
                     $limit = PsalmNumbering::hebrewVerseLimit($ref->chapter);
                     if ($limit !== null && $ref->verse > $limit) {
                         $this->errors[] = new ValidationError(

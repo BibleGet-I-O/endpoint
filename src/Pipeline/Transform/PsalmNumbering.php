@@ -98,8 +98,7 @@ final class PsalmNumbering
     ];
 
     /**
-     * Whether a reference of the query names a psalm half (#303), before or after readHalves. Such a query names
-     * the same verses in either numbering, so it is read as Hebrew even with numbering=edition.
+     * Whether a reference of the query names a psalm half (#303), before or after readHalves.
      */
     public static function hasHalves(BibleQuery $query): bool
     {
@@ -114,7 +113,8 @@ final class PsalmNumbering
     /**
      * What is wrong with the psalm halves of a query read by the parser: a letter on another book, or on a psalm
      * that is not cited by halves; a second number that is neither the Hebrew nor the Vulgate number of the half;
-     * a verse of 147 outside the half that is named. One [message, position] per wrong reference.
+     * a verse outside the half that is named (the Hebrew psalm's verses: 9A,25 is past Hebrew 9, 147A,15 is in
+     * 147B). One [message, position] per wrong reference.
      *
      * @return list<array{string, int}>
      */
@@ -133,8 +133,8 @@ final class PsalmNumbering
                 $message = sprintf('Psalm %s does not exist: only Psalms 9, 113 and 147 are cited by halves (9A, 9B, 113A, 113B, 147A, 147B)', $named);
             } elseif ($ref->alternateChapter !== null && !in_array($ref->alternateChapter, [$half[0], $half[1]], true)) {
                 $message = sprintf('Psalm %s is Hebrew %d and Vulgate %d, not %d', $named, $half[0], $half[1], $ref->alternateChapter);
-            } elseif ($ref->chapter === 147 && $ref->verse !== null && ( $ref->verse < $half[2] || $ref->verse > $half[3] )) {
-                $message = sprintf('Psalm %s has the verses %d-%d of Hebrew 147, not verse %d', $named, $half[2], $half[3], $ref->verse);
+            } elseif ($ref->verse !== null && ( $ref->verse < $half[2] || $ref->verse > $half[3] )) {
+                $message = sprintf('Psalm %s has the verses %d-%d of Hebrew %d, not verse %d', $named, $half[2], $half[3], $half[0], $ref->verse);
             } else {
                 continue;
             }
@@ -222,8 +222,10 @@ final class PsalmNumbering
 
     /**
      * The query with numbering=edition: every Psalm reference keeps its verse and takes the
-     * chapter $version numbers it by (editionChapter), with no alternate chapter left. Any
-     * other book is returned unchanged.
+     * chapter $version numbers it by (editionChapter), with no alternate chapter left. A reference
+     * read from a psalm half (readHalves, #303) names the same verses in either numbering, so it
+     * is resolved from Hebrew as resolve() does, each end of a range on its own. Any other book
+     * is returned unchanged.
      */
     public function editionChapters(BibleQuery $query, string $version): BibleQuery
     {
@@ -231,17 +233,44 @@ final class PsalmNumbering
             return $query;
         }
 
+        $vulgate  = self::isVulgateNumbered($version);
+        $spans    = $this->spansOf($version);
         $segments = [];
         foreach ($query->segments as $segment) {
-            $segments[] = $segment instanceof VerseRange
-                ? new VerseRange(
-                    $this->ref($segment->from, self::editionChapter($segment->from, $version), $segment->from->verse),
-                    $this->ref($segment->to, self::editionChapter($segment->to, $version), $segment->to->verse),
-                )
-                : $this->ref($segment, self::editionChapter($segment, $version), $segment->verse);
+            if ($segment instanceof VerseRange) {
+                $segments[] = new VerseRange(
+                    $this->editionRef($segment->from, $version, $spans, true),
+                    $this->editionRef($segment->to, $version, $spans, false),
+                );
+                continue;
+            }
+            $segments[] = $segment->half === null
+                ? $this->editionRef($segment, $version, $spans, true)
+                : $this->resolveSegment($segment, $vulgate, $spans);
         }
 
         return new BibleQuery($query->book, $segments);
+    }
+
+    /**
+     * One end of a reference with numbering=edition: the edition's own number, or for a reference
+     * read from a psalm half, the Hebrew reference resolved to $version.
+     *
+     * @param array<int, list<array{int, int, int, int}>> $spans The split zones of $version.
+     */
+    private function editionRef(VerseRef $ref, string $version, array $spans, bool $isStart): VerseRef
+    {
+        return $ref->half === null
+            ? $this->ref($ref, self::editionChapter($ref, $version), $ref->verse)
+            : $this->resolveRef($ref, self::isVulgateNumbered($version), $spans, $isStart);
+    }
+
+    /**
+     * @return array<int, list<array{int, int, int, int}>> The split zones of $version.
+     */
+    private function spansOf(string $version): array
+    {
+        return $version === 'DRB' ? self::DRB_SPANS + self::SPANS : self::SPANS;
     }
 
     /**
@@ -272,30 +301,35 @@ final class PsalmNumbering
         }
 
         $vulgate  = self::isVulgateNumbered($version);
-        $spans    = $version === 'DRB' ? self::DRB_SPANS + self::SPANS : self::SPANS;
+        $spans    = $this->spansOf($version);
         $segments = [];
         foreach ($query->segments as $segment) {
-            if ($segment instanceof VerseRange) {
-                $segments[] = new VerseRange(
+            $segments[] = $segment instanceof VerseRange
+                ? new VerseRange(
                     $this->resolveRef($segment->from, $vulgate, $spans, true),
                     $this->resolveRef($segment->to, $vulgate, $spans, false),
-                );
-                continue;
-            }
-
-            $hebrew = self::hebrewChapter($segment);
-            if ($vulgate && $segment->verse === null && isset($spans[$hebrew])) {
-                // A whole psalm that the Vulgate splits or joins: the verse span it occupies.
-                $segments[] = new VerseRange(
-                    $this->resolveRef($segment, true, $spans, true),
-                    $this->resolveRef($segment, true, $spans, false),
-                );
-                continue;
-            }
-            $segments[] = $this->resolveRef($segment, $vulgate, $spans, true);
+                )
+                : $this->resolveSegment($segment, $vulgate, $spans);
         }
 
         return new BibleQuery($query->book, $segments);
+    }
+
+    /**
+     * A single Hebrew reference resolved to an edition: a whole psalm that the Vulgate splits or
+     * joins becomes the verse span it occupies in a Vulgate-numbered edition.
+     *
+     * @param array<int, list<array{int, int, int, int}>> $spans The split zones of the edition.
+     */
+    private function resolveSegment(VerseRef $segment, bool $vulgate, array $spans): VerseRef|VerseRange
+    {
+        if ($vulgate && $segment->verse === null && isset($spans[self::hebrewChapter($segment)])) {
+            return new VerseRange(
+                $this->resolveRef($segment, true, $spans, true),
+                $this->resolveRef($segment, true, $spans, false),
+            );
+        }
+        return $this->resolveRef($segment, $vulgate, $spans, true);
     }
 
     /**

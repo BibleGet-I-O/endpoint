@@ -227,4 +227,29 @@ class PsalmNumberingIntegrationTest extends DatabaseTestCase
         self::assertEmpty($ctx->results);
         self::assertStringContainsString('Psalm 21B', print_r($ctx->errors, true));
     }
+
+    /**
+     * #303 review: with numbering=edition only the lettered end is read as Hebrew; "22,1" stays VGCL's own 22:1.
+     */
+    public function testAnUnletteredRangeEndKeepsEditionNumbering(): void
+    {
+        $ctx = $this->executePipeline('Ps9B,3-22,1', 'VGCL', 'edition');
+
+        self::assertEmpty($ctx->errors, 'Expected no errors: ' . print_r($ctx->errors, true));
+        $first = $ctx->results[0];
+        $last  = $ctx->results[count($ctx->results) - 1];
+        self::assertEquals([9, 24], [(int) $first['chapter'], (int) $first['verse']]);
+        self::assertEquals([22, 1], [(int) $last['chapter'], (int) $last['verse']]);
+    }
+
+    /**
+     * #303 review: a letter that names no half is refused by name, not as a notation error.
+     */
+    public function testALetterThatNamesNoHalfIsAnErrorNamingIt(): void
+    {
+        $ctx = $this->executePipeline('Ps9C,1', 'VGCL');
+
+        self::assertEmpty($ctx->results);
+        self::assertStringContainsString('Psalm 9C', print_r($ctx->errors, true));
+    }
 }

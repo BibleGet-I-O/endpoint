@@ -202,18 +202,31 @@ final class ReferenceTokenizer
      * Lectionaries that number the Psalter by the Vulgate name the parts of a psalm that one
      * numbering joins and the other splits: "113A", "113B", "147B", "9A". By now spaces are gone
      * and the query is in proper case, so "113 B" arrives as "113b": the letter is read in either
-     * case, as one CHAPTER_HALF token, "A" or "B". It must stand alone, so a letter that starts a
-     * word ("9Bar") is left for the book-name reader. Which numbers take a half is checked once
-     * the book is known (PsalmNumbering::halfErrors). A verse letter follows a verse number
-     * ("3b"), never a chapter number, so the two never meet.
+     * case, as one CHAPTER_HALF token, in capitals. Any lone Latin letter is read, not only A and
+     * B, so that "9C" is refused by name once the book is known (PsalmNumbering::halfErrors); a
+     * letter that starts a word ("9Bar") is left for the book-name reader. A verse letter follows
+     * a verse number ("3b"), never a chapter number, so the two never meet.
      */
     private function readChapterHalf(): void
     {
-        if (preg_match('/\G[ab](?![\p{L}\p{M}])/iu', $this->input, $m, 0, $this->pos) !== 1) {
+        $half = $this->halfLetterAt($this->pos);
+        if ($half === null) {
             return;
         }
-        $this->tokens[] = new Token(TokenType::CHAPTER_HALF, strtoupper($m[0]), $this->pos);
+        $this->tokens[] = new Token(TokenType::CHAPTER_HALF, $half, $this->pos);
         $this->pos++;
+    }
+
+    /**
+     * The psalm-half letter at $pos, in capitals: a lone Latin letter, not followed by a further letter of any
+     * script or by a combining mark. Null when there is none.
+     */
+    private function halfLetterAt(int $pos): ?string
+    {
+        if (preg_match('/\G[a-z](?![\p{L}\p{M}])/iu', $this->input, $m, 0, $pos) !== 1) {
+            return null;
+        }
+        return strtoupper($m[0]);
     }
 
     private function isBookNumericPrefix(string $numStr): bool
@@ -280,13 +293,16 @@ final class ReferenceTokenizer
 
     private function classifyByLookahead(): TokenType
     {
+        // Past a psalm half ("113B,3" after a range separator, #303), the character after the letter decides.
+        $next = $this->pos + ( $this->halfLetterAt($this->pos) === null ? 0 : 1 );
+
         // If the next character is ',' → this number is a CHAPTER_NUMBER
-        if ($this->pos < $this->length && $this->input[$this->pos] === ',') {
+        if ($next < $this->length && $this->input[$next] === ',') {
             return TokenType::CHAPTER_NUMBER;
         }
 
         // If the next character is '(' → this number is a CHAPTER_NUMBER (Psalm dual numbering)
-        if ($this->pos < $this->length && $this->input[$this->pos] === '(') {
+        if ($next < $this->length && $this->input[$next] === '(') {
             return TokenType::CHAPTER_NUMBER;
         }
 

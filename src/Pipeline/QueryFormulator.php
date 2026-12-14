@@ -64,9 +64,9 @@ class QueryFormulator
 
                 // Resolve Psalm numbers (Hebrew by default) to this version's chapter and verse;
                 // with numbering=edition they already are this version's own, and of two
-                // numbers the one this version prints is taken. A query that names a psalm
-                // half (113B, #303) was read as Hebrew by the validator, whatever the numbering.
-                $remappedQuery = $this->ctx->editionNumbering() && !PsalmNumbering::hasHalves($remappedQuery)
+                // numbers the one this version prints is taken; a psalm half (113B, #303),
+                // which the validator read as Hebrew, is resolved from Hebrew either way.
+                $remappedQuery = $this->ctx->editionNumbering()
                     ? $this->psalmNumbering->editionChapters($remappedQuery, $version)
                     : $this->psalmNumbering->resolve($remappedQuery, $version);
 

@@ -359,6 +359,43 @@ final class ReferenceTokenizerTest extends TestCase
         ], $this->typeValues('Sal113b(115),3b'));
     }
 
+    public function testARangeEndingOnAnotherHalfReadsItsChapter(): void
+    {
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Ps'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'A'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '1'],
+            [TokenType::RANGE_SEPARATOR, '-'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'B'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '3'],
+        ], $this->typeValues('Ps113a,1-113b,3'));
+    }
+
+    public function testARangeEndingOnAVersePartIsStillAVerse(): void
+    {
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Ps'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'A'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '1'],
+            [TokenType::RANGE_SEPARATOR, '-'],
+            [TokenType::VERSE_NUMBER, '3'],
+            [TokenType::PARTIAL_VERSE_SUFFIX, 'b'],
+        ], $this->typeValues('Ps113a,1-3b'));
+    }
+
+    public function testAnyLoneLetterAfterAChapterIsReadAsAHalf(): void
+    {
+        // So that "Ps 9C" is refused by name (PsalmNumbering::halfErrors), not as a notation error.
+        $this->assertContains([TokenType::CHAPTER_HALF, 'C'], $this->typeValues('Ps9c,1'));
+        $this->assertContains([TokenType::CHAPTER_HALF, 'C'], $this->typeValues('Ps9a(9c),1'));
+    }
+
     public function testALetterStartingAWordIsNotAHalf(): void
     {
         // "Ps9Bar" is not Psalm 9B: the letter must stand alone.

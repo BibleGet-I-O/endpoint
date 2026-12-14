@@ -179,6 +179,9 @@ final class PsalmHalvesTest extends TestCase
             'a gloss of another psalm'     => [self::lettered(113, 'B', 114), '113B'],
             'a verse of the other half'    => [self::lettered(147, 'A', null, 15), '147A'],
             'a verse of the other half, B' => [self::lettered(147, 'B', null, 3), '147B'],
+            'a letter that names no half'  => [self::lettered(9, 'C', null, 1), 'Psalm 9C'],
+            'a verse past the half'        => [self::lettered(9, 'A', null, 25), '9A'],
+            'a verse past 113A'            => [self::lettered(113, 'A', null, 9), '113A'],
         ];
     }
 
@@ -190,5 +193,28 @@ final class PsalmHalvesTest extends TestCase
         $this->assertCount(1, $errors);
         $this->assertStringContainsString($named, $errors[0][0]);
         $this->assertSame(7, $errors[0][1]);
+    }
+
+    /**
+     * With numbering=edition a lettered end is read as the half names it, an unlettered one as the edition's own
+     * number: "Ps 9B, 3 - 22, 1" in VGCL runs from VGCL 9:24 (Hebrew 10:3) to VGCL 22:1.
+     */
+    public function testEditionChaptersReadOnlyTheLetteredEndAsHebrew(): void
+    {
+        $range = new VerseRange(new VerseRef(23, 9, null, 3, null, -1, 'B'), new VerseRef(23, 22, null, 1));
+        $query = new BibleQuery(23, [$range]);
+        $range = $this->numbering->editionChapters($this->numbering->readHalves($query), 'VGCL')->segments[0];
+
+        $this->assertInstanceOf(VerseRange::class, $range);
+        $this->assertSame([9, 24], [$range->from->chapter, $range->from->verse]);
+        $this->assertSame([22, 1], [$range->to->chapter, $range->to->verse]);
+    }
+
+    public function testEditionChaptersReadAWholeHalfAsItsVulgateSpan(): void
+    {
+        $seg = $this->numbering->editionChapters($this->numbering->readHalves(self::lettered(9, 'B')), 'VGCL')->segments[0];
+
+        $this->assertInstanceOf(VerseRange::class, $seg);
+        $this->assertSame([9, 22, 9, 39], [$seg->from->chapter, $seg->from->verse, $seg->to->chapter, $seg->to->verse]);
     }
 }
