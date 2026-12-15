@@ -154,6 +154,14 @@ final class AstValidator
         }
 
         $resolvedQuery = new BibleQuery($nonZeroBookIdx, $query->segments);
+        foreach (PsalmNumbering::halfErrors($resolvedQuery) as [$message, $position]) {
+            $this->errors[] = new ValidationError($message, $position);
+        }
+        if (!empty($this->errors)) {
+            return null;
+        }
+        // Psalm halves (#303) become the Hebrew references they name; each reading below resolves them from Hebrew.
+        $resolvedQuery = $this->psalmNumbering->readHalves($resolvedQuery);
         if ($this->editionNumbering) {
             $this->validateEditionReadings($resolvedQuery, $nonZeroBookIdx);
         } else {
@@ -172,8 +180,8 @@ final class AstValidator
             return null;
         }
 
-        // Return a new BibleQuery with the resolved book index
-        return new BibleQuery($nonZeroBookIdx, $query->segments);
+        // The query with the resolved book index, and its psalm halves read as Hebrew references
+        return $resolvedQuery;
     }
 
     /**

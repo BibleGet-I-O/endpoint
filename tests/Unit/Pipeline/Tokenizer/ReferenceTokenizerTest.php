@@ -287,6 +287,122 @@ final class ReferenceTokenizerTest extends TestCase
         ], $result);
     }
 
+    // ── Lettered psalm numbers (#303): a half of 9, 113 or 147 ───────
+
+    public function testAChapterLetterAfterTheNumberIsAHalf(): void
+    {
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Sal'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'B'],
+            [TokenType::OPEN_PARENTHESIS, '('],
+            [TokenType::ALTERNATE_CHAPTER, '115'],
+            [TokenType::CLOSE_PARENTHESIS, ')'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '3'],
+            [TokenType::RANGE_SEPARATOR, '-'],
+            [TokenType::VERSE_NUMBER, '4'],
+        ], $this->typeValues('Sal113B(115),3-4'));
+    }
+
+    public function testALetteredAlternateChapterIsReadInsideTheParentheses(): void
+    {
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Ps'],
+            [TokenType::CHAPTER_NUMBER, '147'],
+            [TokenType::OPEN_PARENTHESIS, '('],
+            [TokenType::ALTERNATE_CHAPTER, '147'],
+            [TokenType::CHAPTER_HALF, 'B'],
+            [TokenType::CLOSE_PARENTHESIS, ')'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '12'],
+            [TokenType::RANGE_SEPARATOR, '-'],
+            [TokenType::VERSE_NUMBER, '13'],
+        ], $this->typeValues('Ps147(147B),12-13'));
+    }
+
+    public function testALetteredChapterAloneIsAHalf(): void
+    {
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Ps'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'A'],
+        ], $this->typeValues('Ps113A'));
+    }
+
+    public function testAChapterLetterIsNotAVerseLetter(): void
+    {
+        // "113B" names a half of a psalm, "3b" a part of a verse.
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Ps'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'B'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '3'],
+            [TokenType::PARTIAL_VERSE_SUFFIX, 'b'],
+        ], $this->typeValues('Ps113B,3b'));
+    }
+
+    public function testAHalfIsReadInEitherCase(): void
+    {
+        // The query arrives in proper case ("Sal113b(115),3b"): only the first letter stays a capital.
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Sal'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'B'],
+            [TokenType::OPEN_PARENTHESIS, '('],
+            [TokenType::ALTERNATE_CHAPTER, '115'],
+            [TokenType::CLOSE_PARENTHESIS, ')'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '3'],
+            [TokenType::PARTIAL_VERSE_SUFFIX, 'b'],
+        ], $this->typeValues('Sal113b(115),3b'));
+    }
+
+    public function testARangeEndingOnAnotherHalfReadsItsChapter(): void
+    {
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Ps'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'A'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '1'],
+            [TokenType::RANGE_SEPARATOR, '-'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'B'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '3'],
+        ], $this->typeValues('Ps113a,1-113b,3'));
+    }
+
+    public function testARangeEndingOnAVersePartIsStillAVerse(): void
+    {
+        $this->assertSame([
+            [TokenType::BOOK_NAME, 'Ps'],
+            [TokenType::CHAPTER_NUMBER, '113'],
+            [TokenType::CHAPTER_HALF, 'A'],
+            [TokenType::CHAPTER_VERSE_SEPARATOR, ','],
+            [TokenType::VERSE_NUMBER, '1'],
+            [TokenType::RANGE_SEPARATOR, '-'],
+            [TokenType::VERSE_NUMBER, '3'],
+            [TokenType::PARTIAL_VERSE_SUFFIX, 'b'],
+        ], $this->typeValues('Ps113a,1-3b'));
+    }
+
+    public function testAnyLoneLetterAfterAChapterIsReadAsAHalf(): void
+    {
+        // So that "Ps 9C" is refused by name (PsalmNumbering::halfErrors), not as a notation error.
+        $this->assertContains([TokenType::CHAPTER_HALF, 'C'], $this->typeValues('Ps9c,1'));
+        $this->assertContains([TokenType::CHAPTER_HALF, 'C'], $this->typeValues('Ps9a(9c),1'));
+    }
+
+    public function testALetterStartingAWordIsNotAHalf(): void
+    {
+        // "Ps9Bar" is not Psalm 9B: the letter must stand alone.
+        $this->assertNotContains(TokenType::CHAPTER_HALF, array_column($this->typeValues('Ps9Bar'), 0));
+        $this->assertNotContains(TokenType::CHAPTER_HALF, array_column($this->typeValues('Ps9bar'), 0));
+    }
+
     // ── EOF is always present ─────────────────────────────────────
 
     public function testEofAlwaysPresent(): void

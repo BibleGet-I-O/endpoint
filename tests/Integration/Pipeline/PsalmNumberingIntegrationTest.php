@@ -19,9 +19,9 @@ use BibleGet\Tests\Integration\DatabaseTestCase;
  */
 class PsalmNumberingIntegrationTest extends DatabaseTestCase
 {
-    private function executePipeline(string $query, string $version): QuoteContext
+    private function executePipeline(string $query, string $version, string $numbering = ''): QuoteContext
     {
-        $ctx = new QuoteContext(['query' => $query, 'version' => $version]);
+        $ctx = new QuoteContext(['query' => $query, 'version' => $version, 'numbering' => $numbering]);
         $ctx->initialize();
         $ctx->queryStrClean();
 
@@ -164,5 +164,103 @@ class PsalmNumberingIntegrationTest extends DatabaseTestCase
         self::assertNotNull($test1Result, 'TEST1 result expected');
         self::assertEquals(50, $vgclResult['chapter']);
         self::assertEquals(51, $test1Result['chapter']);
+    }
+
+    /**
+     * #303: "Ps 9 B, 3", as a lectionary prints it, is Hebrew 10:3, which the Clementine numbers 9:24.
+     */
+    public function testALetteredHalfIsReadAsTheHebrewPsalm(): void
+    {
+        $ctx = $this->executePipeline('Ps 9 B, 3', 'VGCL');
+
+        self::assertEmpty($ctx->errors, 'Expected no errors: ' . print_r($ctx->errors, true));
+        self::assertCount(1, $ctx->results);
+        self::assertEquals(9, $ctx->results[0]['chapter']);
+        self::assertEquals(24, $ctx->results[0]['verse']);
+    }
+
+    /**
+     * #303: a whole half, "Ps 9B", is the whole Hebrew psalm 10: VGCL 9:22-39.
+     */
+    public function testAWholeLetteredHalfIsTheWholeHebrewPsalm(): void
+    {
+        $ctx = $this->executePipeline('Ps9B', 'VGCL');
+
+        self::assertEmpty($ctx->errors, 'Expected no errors: ' . print_r($ctx->errors, true));
+        self::assertCount(18, $ctx->results);
+        self::assertEquals(22, $ctx->results[0]['verse']);
+        self::assertEquals(39, $ctx->results[17]['verse']);
+    }
+
+    /**
+     * #303: the gloss may be written either way round: "Ps 10 (9B), 3" is the same verse.
+     */
+    public function testALetteredGlossIsReadAsTheHalf(): void
+    {
+        $ctx = $this->executePipeline('Ps10(9B),3', 'VGCL');
+
+        self::assertEmpty($ctx->errors, 'Expected no errors: ' . print_r($ctx->errors, true));
+        self::assertCount(1, $ctx->results);
+        self::assertEquals(24, $ctx->results[0]['verse']);
+    }
+
+    /**
+     * #303: a lettered number names one psalm in both numberings, so numbering=edition reads it the same.
+     */
+    public function testALetteredHalfIsTheSameWithEditionNumbering(): void
+    {
+        $ctx = $this->executePipeline('Ps9B,3', 'VGCL', 'edition');
+
+        self::assertEmpty($ctx->errors, 'Expected no errors: ' . print_r($ctx->errors, true));
+        self::assertCount(1, $ctx->results);
+        self::assertEquals(9, $ctx->results[0]['chapter']);
+        self::assertEquals(24, $ctx->results[0]['verse']);
+    }
+
+    /**
+     * #303: only 9, 113 and 147 are cited by halves; any other lettered psalm is an error that names it.
+     */
+    public function testALetterOnAnotherPsalmIsAnError(): void
+    {
+        $ctx = $this->executePipeline('Ps21B,1', 'VGCL');
+
+        self::assertEmpty($ctx->results);
+        self::assertStringContainsString('Psalm 21B', print_r($ctx->errors, true));
+    }
+
+    /**
+     * #303 review: with numbering=edition only the lettered end is read as Hebrew; "22,1" stays VGCL's own 22:1.
+     */
+    public function testAnUnletteredRangeEndKeepsEditionNumbering(): void
+    {
+        $ctx = $this->executePipeline('Ps9B,3-22,1', 'VGCL', 'edition');
+
+        self::assertEmpty($ctx->errors, 'Expected no errors: ' . print_r($ctx->errors, true));
+        $first = $ctx->results[0];
+        $last  = $ctx->results[count($ctx->results) - 1];
+        self::assertEquals([9, 24], [(int) $first['chapter'], (int) $first['verse']]);
+        self::assertEquals([22, 1], [(int) $last['chapter'], (int) $last['verse']]);
+    }
+
+    /**
+     * #303 review: a letter that names no half is refused by name, not as a notation error.
+     */
+    public function testALetterThatNamesNoHalfIsAnErrorNamingIt(): void
+    {
+        $ctx = $this->executePipeline('Ps9C,1', 'VGCL');
+
+        self::assertEmpty($ctx->results);
+        self::assertStringContainsString('Psalm 9C', print_r($ctx->errors, true));
+    }
+
+    /**
+     * #303 review: two lettered numbers are refused by name, not as a notation error.
+     */
+    public function testTwoLetteredNumbersAreAnErrorNamingThem(): void
+    {
+        $ctx = $this->executePipeline('Ps9A(9C),1', 'VGCL');
+
+        self::assertEmpty($ctx->results);
+        self::assertStringContainsString('9A (9C)', print_r($ctx->errors, true));
     }
 }
