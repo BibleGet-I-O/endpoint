@@ -111,11 +111,11 @@ final class PsalmNumbering
     }
 
     /**
-     * What is wrong with the psalm halves of a query read by the parser: a letter on both numbers; a letter on
-     * another book, or on a psalm
-     * that is not cited by halves; a second number that is neither the Hebrew nor the Vulgate number of the half;
-     * a verse outside the half that is named (the Hebrew psalm's verses: 9A,25 is past Hebrew 9, 147A,15 is in
-     * 147B). One [message, position] per wrong reference.
+     * What is wrong with the psalm halves of a query read by the parser: a letter on another book (one or two
+     * letters); a letter on both numbers of a psalm; a letter on a psalm that is not cited by halves; a second
+     * number that is neither the Hebrew nor the Vulgate number of the half; a verse outside the half that is named
+     * (the Hebrew psalm's verses: 9A,25 is past Hebrew 9, 147A,15 is in 147B). One [message, position] per wrong
+     * reference.
      *
      * @return list<array{string, int}>
      */
@@ -126,18 +126,14 @@ final class PsalmNumbering
             if ($ref->half === null) {
                 continue;
             }
-            $named = $ref->chapter . $ref->half;
+            $named = strlen($ref->half) > 1
+                ? sprintf('%d%s (%d%s)', $ref->chapter, $ref->half[0], (int) $ref->alternateChapter, substr($ref->half, 1))
+                : $ref->chapter . $ref->half;
             $half  = $query->book === self::PSALMS_BOOK_NUM ? ( self::HALVES[$ref->chapter][$ref->half] ?? null ) : null;
-            if (strlen($ref->half) > 1) {
-                $message = sprintf(
-                    'Psalm %d%s (%d%s): only one of the two numbers may name a half',
-                    $ref->chapter,
-                    $ref->half[0],
-                    (int) $ref->alternateChapter,
-                    substr($ref->half, 1)
-                );
-            } elseif ($query->book !== self::PSALMS_BOOK_NUM) {
-                $message = sprintf('A chapter is cited by a half (%s), but only Psalms 9, 113 and 147 are: 9A, 9B, 113A, 113B, 147A, 147B', $named);
+            if ($query->book !== self::PSALMS_BOOK_NUM) {
+                $message = sprintf('Chapter %s is cited by a half, but only Psalms 9, 113 and 147 are: 9A, 9B, 113A, 113B, 147A, 147B', $named);
+            } elseif (strlen($ref->half) > 1) {
+                $message = sprintf('Psalm %s: only one of the two numbers may name a half', $named);
             } elseif ($half === null) {
                 $message = sprintf('Psalm %s does not exist: only Psalms 9, 113 and 147 are cited by halves (9A, 9B, 113A, 113B, 147A, 147B)', $named);
             } elseif ($ref->alternateChapter !== null && !in_array($ref->alternateChapter, [$half[0], $half[1]], true)) {

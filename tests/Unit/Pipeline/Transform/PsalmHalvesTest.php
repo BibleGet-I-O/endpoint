@@ -197,6 +197,18 @@ final class PsalmHalvesTest extends TestCase
     }
 
     /**
+     * Two lettered numbers on another book are a half cited outside the Psalms, not a psalm: Genesis 1A (1B), 1.
+     */
+    public function testTwoLetteredNumbersOnAnotherBookAreNotCalledAPsalm(): void
+    {
+        $errors = PsalmNumbering::halfErrors(self::lettered(1, 'AB', 1, 1, 1));
+
+        $this->assertCount(1, $errors);
+        $this->assertStringContainsString('Chapter 1A (1B) is cited by a half', $errors[0][0]);
+        $this->assertStringNotContainsString('Psalm 1', $errors[0][0]);
+    }
+
+    /**
      * With numbering=edition a lettered end is read as the half names it, an unlettered one as the edition's own
      * number: "Ps 9B, 3 - 22, 1" in VGCL runs from VGCL 9:24 (Hebrew 10:3) to VGCL 22:1.
      */
