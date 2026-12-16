@@ -56,6 +56,7 @@ class KeywordSearchHandler extends AbstractHandler
         // Validate every requested version up front, and require a single
         // shared ts_language (semantic / similar search have no such constraint).
         [$validatedVersions, $tsLanguage] = $service->validateVersions($versions, '/search/keyword');
+        $service->assertSearchable($keyword, $matchMode, $tsLanguage);
 
         $credential = $request->getAttribute('credential');
         $credential = $credential instanceof Credential ? $credential : null;

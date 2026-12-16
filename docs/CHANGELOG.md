@@ -17,6 +17,8 @@ Deprecated / Fixed / Removed / Security where applicable.
 - As documented, common words of the language ("these", "with") are no longer searchable on their own or suggested, and
   editions with different search languages in one keyword or hybrid request (`NABRE,CEI2008`) are refused (422). Both
   were accepted until now because every edition had the same setting. `match=exact` still finds common words.
+- A keyword search with only common words is a 422 that says so, instead of an empty result; so is `/search/hybrid`
+  with `semantic_weight=0`. Beside other words they are ignored.
 
 ### Added: plugin installations per plugin in `/statistics` (migration 078)
 

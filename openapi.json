@@ -1400,7 +1400,7 @@
         "/search/keyword": {
             "get": {
                 "summary": "Text-based keyword search with stemming support",
-                "description": "Search Bible verses by keyword with configurable match modes. The `fulltext` mode (default) uses language-aware stemming so that e.g. searching 'forgive' also matches 'forgiveness' and 'forgiven'. The `exact` mode uses regex word-boundary matching with no minimum keyword length. The `boolean` mode supports explicit operators like `&` (AND), `|` (OR), and `!` (NOT). In every mode, accents, diaereses and ligatures are ignored on both sides: 'Israel' also finds 'Israël' and 'Isræl', 'caelum' finds 'cælum'; results keep the edition's spelling.\n\nCopyrighted editions give at most 30 results per request (in this route's order) unless the API key has the `reader` scope and the edition may be read whole; `info.CAPPED` then reports each capped edition's matches before the cap.",
+                "description": "Search Bible verses by keyword with configurable match modes. The `fulltext` mode (default) uses language-aware stemming so that e.g. searching 'forgive' also matches 'forgiveness' and 'forgiven'. Common words of the edition's language ('these', 'with') are ignored beside other words; a search with nothing else is a 422. The `exact` mode uses regex word-boundary matching with no minimum keyword length, and also finds common words. The `boolean` mode supports explicit operators like `&` (AND), `|` (OR), and `!` (NOT). In every mode, accents, diaereses and ligatures are ignored on both sides: 'Israel' also finds 'Israël' and 'Isræl', 'caelum' finds 'cælum'; results keep the edition's spelling.\n\nCopyrighted editions give at most 30 results per request (in this route's order) unless the API key has the `reader` scope and the edition may be read whole; `info.CAPPED` then reports each capped edition's matches before the cap.",
                 "operationId": "keywordSearchByGET",
                 "tags": [
                     "SearchAPI"
@@ -1529,7 +1529,7 @@
                         "$ref": "#/components/responses/Forbidden"
                     },
                     "422": {
-                        "description": "Validation error (missing/invalid parameters)"
+                        "description": "Validation error: missing or invalid parameters, a keyword shorter than 4 characters, or only common words of the edition's language (except with `match=exact`)"
                     },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
@@ -1818,7 +1818,7 @@
                         "$ref": "#/components/responses/Forbidden"
                     },
                     "422": {
-                        "description": "Validation error (missing/invalid parameters, mixed `ts_language` versions, or a query too short for the keyword leg when `semantic_weight=0`)"
+                        "description": "Validation error (missing/invalid parameters, mixed `ts_language` versions, or a query too short for the keyword leg, or with only common words, when `semantic_weight=0`)"
                     },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
