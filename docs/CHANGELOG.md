@@ -7,6 +7,17 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Fixed: keyword search finds the other forms of a word (migration 079)
+
+- `/search/keyword` (`match=fulltext` and `boolean`) and the keyword leg of `/search/hybrid` matched whole words only:
+  in NABRE "create" found 8 verses and none of the 62 with "created". Migration 002 chose each edition's search
+  language by the name of its language ("English"), but the editions have codes ("en"), so all were left without one.
+- **Migration 079** sets `ts_language` from the code or the name, and rebuilds the full-text index and the
+  `/search/suggest` words of each edition it changes. Latin keeps `simple`: PostgreSQL has no Latin stemmer.
+- As documented, common words of the language ("these", "with") are no longer searchable on their own or suggested, and
+  editions with different search languages in one keyword or hybrid request (`NABRE,CEI2008`) are refused (422). Both
+  were accepted until now because every edition had the same setting. `match=exact` still finds common words.
+
 ### Added: plugin installations per plugin in `/statistics` (migration 078)
 
 - `community.installations_by_plugin` gives the installations seen in the last 30 days per plugin, most first. A plugin

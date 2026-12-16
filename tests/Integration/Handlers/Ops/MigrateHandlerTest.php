@@ -86,6 +86,7 @@ final class MigrateHandlerTest extends DatabaseTestCase
                 'BibleGet\\Api\\Migrations\\Version076NabrePrintedPlacements',
                 'BibleGet\\Api\\Migrations\\Version077PrintedBookNamesDrbVgcl',
                 'BibleGet\\Api\\Migrations\\Version078InternalApplications',
+                'BibleGet\\Api\\Migrations\\Version079SearchLanguageFromCode',
             ],
             $versions->fetchAll(\PDO::FETCH_COLUMN)
         );
