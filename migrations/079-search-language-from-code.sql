@@ -13,7 +13,9 @@
 
 DO $mig$
 DECLARE
-    rec RECORD;
+    rec     RECORD;
+    edition TEXT;
+    rebuilt TEXT[] := '{}';
 BEGIN
     FOR rec IN
         SELECT v.sigla, v.type, l.config
@@ -40,12 +42,19 @@ BEGIN
     LOOP
         UPDATE versions_available SET ts_language = rec.config WHERE sigla = rec.sigla;
         CONTINUE WHEN to_regclass(format('public.%I', rec.sigla)) IS NULL;
-        EXECUTE format('DROP INDEX IF EXISTS public.%I', rec.sigla || '_text_plain_fts');
+        EXECUTE format('DROP INDEX IF EXISTS public.%I', rec.sigla || '_text_plain_fts_079');
         EXECUTE format('CREATE INDEX %I ON public.%I USING gin (to_tsvector(%L::regconfig, text_plain))',
-                       rec.sigla || '_text_plain_fts', rec.sigla, 'bibleget_' || rec.config);
+                       rec.sigla || '_text_plain_fts_079', rec.sigla, 'bibleget_' || rec.config);
         IF rec.type = 'BIBLE' THEN
             PERFORM refresh_search_vocabulary(rec.sigla);
         END IF;
+        rebuilt := rebuilt || rec.sigla::text;
+    END LOOP;
+
+    -- Last, because dropping an index blocks the edition's readers until the transaction ends (as in 043).
+    FOREACH edition IN ARRAY rebuilt LOOP
+        EXECUTE format('DROP INDEX IF EXISTS public.%I', edition || '_text_plain_fts');
+        EXECUTE format('ALTER INDEX public.%I RENAME TO %I', edition || '_text_plain_fts_079', edition || '_text_plain_fts');
     END LOOP;
 END
 $mig$;

@@ -29,9 +29,11 @@ final class SearchLanguageMigrationTest extends DatabaseTestCase
 
     protected function tearDown(): void
     {
-        $pdo = $this->getConnection();
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
+        if (!$this->status()->isSkipped()) {
+            $pdo = $this->getConnection();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
         }
         KeywordSearchService::resetCache();
         parent::tearDown();
@@ -72,6 +74,7 @@ final class SearchLanguageMigrationTest extends DatabaseTestCase
         self::assertSame('1', $this->scalar($words));
         $this->migrate();
         self::assertStringContainsString('bibleget_english', $this->scalar("SELECT indexdef FROM pg_indexes WHERE indexname = 'TEST1_text_plain_fts'"));
+        self::assertSame('0', $this->scalar("SELECT count(*) FROM pg_indexes WHERE indexname LIKE '%fts_079'"));
         self::assertSame('0', $this->scalar($words), 'a stop word is not searchable, so it is not suggested');
     }
 
