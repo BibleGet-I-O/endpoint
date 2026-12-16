@@ -7,6 +7,13 @@ Deprecated / Fixed / Removed / Security where applicable.
 
 ## Unreleased (`development`)
 
+### Added: plugin installations per plugin in `/statistics` (migration 078)
+
+- `community.installations_by_plugin` gives the installations seen in the last 30 days per plugin, most first. A plugin
+  with an active client key is listed even with no installation. `installations_active_30d` is still their total.
+- **Migration 078** adds `applications.is_internal` for the project's own tools (the live test suite, Claude Code's
+  development key). `community.applications` no longer counts them. Unlike `is_system`, it does not lift rate limits.
+
 ### Added: lettered psalm numbers, as liturgical books print them (#303)
 
 - `/quote` reads the half of a psalm that lectionaries name by a letter, with or without a space and in either

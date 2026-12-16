@@ -21,7 +21,7 @@ use Psr\Http\Message\ServerRequestInterface;
  *   verses.all_time         the most quoted verses; verses.by_year the same, per year
  *   editions                verses asked for, per edition
  *   countries               requests per country (imported v3 history only)
- *   community               approved applications and plugin installations seen in the last 30 days
+ *   community               approved applications (not our own) and plugin installations seen in the last 30 days, also per plugin
  *
  * A verse is {book, chapter, verse, hits} with the universal book number: names come from /metadata/biblebooks.
  */

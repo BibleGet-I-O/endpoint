@@ -82,7 +82,8 @@ final class ApiKeysSchemaTest extends DatabaseTestCase
                 'reviewed_at',
                 'is_system',
                 'is_active',
-                'created_at', 'updated_at'
+                'created_at',
+                'updated_at', 'is_internal'
             ],
             $this->columns('applications')
         );

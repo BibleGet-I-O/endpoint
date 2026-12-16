@@ -223,13 +223,13 @@ final class MintScriptsTest extends DatabaseTestCase
             self::assertNotSame($first['stdout'], $second['stdout']);
             self::assertStringContainsString('DB_NAME=', $first['stderr']);
             $rows = $this->getConnection()->query(
-                "SELECT a.status, a.is_active, a.is_system, k.scope, k.rate_limit_per_hour FROM applications a
+                "SELECT a.status, a.is_active, a.is_system, a.is_internal, k.scope, k.rate_limit_per_hour FROM applications a
                  JOIN api_keys k ON k.application_id = a.id WHERE a.zitadel_user_id = 'bibleget-live-tests'"
             )?->fetchAll(\PDO::FETCH_ASSOC) ?? [];
             // One application, reused; one key per run, each an ordinary read key with the default project limit.
             self::assertCount(2, $rows);
             foreach ($rows as $r) {
-                self::assertSame(['approved', true, false, 'read', 1000], [$r['status'], $r['is_active'], $r['is_system'], $r['scope'], $r['rate_limit_per_hour']]);
+                self::assertSame(['approved', true, false, true, 'read', 1000], [$r['status'], $r['is_active'], $r['is_system'], $r['is_internal'], $r['scope'], $r['rate_limit_per_hour']]);
             }
         } finally {
             $this->cleanLiveTestApplication();

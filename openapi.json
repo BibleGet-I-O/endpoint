@@ -20452,11 +20452,28 @@
                         "properties": {
                             "applications": {
                                 "type": "integer",
-                                "description": "Approved developer projects."
+                                "description": "Approved developer projects, without the BibleGet project's own tools."
                             },
                             "installations_active_30d": {
                                 "type": "integer",
                                 "description": "Plugin installations seen in the last 30 days."
+                            },
+                            "installations_by_plugin": {
+                                "type": "array",
+                                "description": "The same installations per plugin, most first. A plugin that has an active client key is listed even when it has no installation.",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["plugin", "active_30d"],
+                                    "properties": {
+                                        "plugin": {
+                                            "type": "string",
+                                            "enum": ["wordpress", "google-docs", "libreoffice", "openoffice", "msword", "webword", "mediawiki"]
+                                        },
+                                        "active_30d": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

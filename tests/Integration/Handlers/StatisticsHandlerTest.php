@@ -143,6 +143,50 @@ final class StatisticsHandlerTest extends DatabaseTestCase
         self::assertArrayHasKey('installations_active_30d', $body['community']);
     }
 
+    /**
+     * The community figures count what others run: our own applications (is_system, is_internal) are left out, a plugin
+     * with a client key is listed even with no installation, and only installations seen in the last 30 days count.
+     */
+    public function testTheCommunityCountsInstallationsPerPluginAndLeavesOutOurOwnApplications(): void
+    {
+        $pdo = $this->getConnection();
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec('DELETE FROM installations');
+            $pdo->exec('DELETE FROM client_keys');
+            $pdo->exec('DELETE FROM applications');
+            $pdo->exec(
+                "INSERT INTO applications (zitadel_user_id, name, status, is_system, is_internal) VALUES
+                    ('1', 'A developer', 'approved', FALSE, FALSE), ('1', 'Not reviewed', 'pending', FALSE, FALSE),
+                    ('x', 'The website', 'approved', TRUE, FALSE), ('y', 'Live tests', 'approved', FALSE, TRUE)"
+            );
+            $pdo->exec(
+                "INSERT INTO client_keys (plugin, plugin_version, key_hash, key_prefix, is_active) VALUES
+                    ('wordpress', '9', 'w9', 'p', TRUE), ('wordpress', '8', 'w8', 'p', FALSE), ('mediawiki', '2', 'm2', 'p', TRUE),
+                    ('google-docs', '52', 'g', 'p', TRUE), ('msword', '1', 'r', 'p', FALSE), ('webword', '1', 'q', 'p', FALSE)"
+            );
+            $install = $pdo->prepare(
+                "INSERT INTO installations (client_key_id, install_id, token_hash, token_prefix, is_active, last_seen_at)
+                 SELECT id, gen_random_uuid(), md5(random()::text), 'p', ?::boolean, now() - ?::interval FROM client_keys WHERE key_hash = ?"
+            );
+            foreach ([['t', '1 day', 'm2'], ['t', '1 day', 'w9'], ['t', '29 days', 'w8'], ['t', '31 days', 'w9'], ['f', '1 day', 'w9'], ['t', '2 days', 'q']] as $row) {
+                $install->execute($row);
+            }
+            self::assertSame([
+                'applications'             => 1,
+                'installations_active_30d' => 4,
+                'installations_by_plugin'  => [
+                    ['plugin' => 'wordpress', 'active_30d' => 2],
+                    ['plugin' => 'mediawiki', 'active_30d' => 1],
+                    ['plugin' => 'webword', 'active_30d' => 1],   // its key is revoked, its installation still works
+                    ['plugin' => 'google-docs', 'active_30d' => 0],
+                ],
+            ], $this->get()['community']);
+        } finally {
+            $pdo->rollBack();
+        }
+    }
+
     public function testABadTopIsRefused(): void
     {
         foreach (['0', '51', 'x', '-1'] as $bad) {
