@@ -1285,7 +1285,7 @@
                         "description": "Unsupported media type. Will be returned if a content type other than `application/json`,`application/xml` or `text/html` is requested."
                     },
                     "422": {
-                        "description": "Validation error: missing or invalid parameters, versions of different languages, a keyword shorter than 4 characters, or only common words of the edition's language (the last two except with `exactmatch=true`)"
+                        "description": "Validation error: missing or invalid parameters, versions with different `ts_language` values, a keyword shorter than 4 characters, or only common words of the edition's language (the last two except with `exactmatch=true`)"
                     },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
@@ -1390,7 +1390,7 @@
                         "description": "Unsupported media type. Will be returned if a content type other than `application/json`,`application/xml` or `text/html` is requested."
                     },
                     "422": {
-                        "description": "Validation error: missing or invalid parameters, versions of different languages, a keyword shorter than 4 characters, or only common words of the edition's language (the last two except with `exactmatch=true`)"
+                        "description": "Validation error: missing or invalid parameters, versions with different `ts_language` values, a keyword shorter than 4 characters, or only common words of the edition's language (the last two except with `exactmatch=true`)"
                     },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
@@ -1535,7 +1535,7 @@
                         "$ref": "#/components/responses/Forbidden"
                     },
                     "422": {
-                        "description": "Validation error: missing or invalid parameters, a keyword shorter than 4 characters, or only common words of the edition's language (except with `match=exact`)"
+                        "description": "Validation error: missing or invalid parameters, versions with different `ts_language` values, a keyword shorter than 4 characters, or only common words of the edition's language (the last two except with `match=exact`)"
                     },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
