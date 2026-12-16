@@ -278,6 +278,17 @@ class HybridSearchHandlerTest extends DatabaseTestCase
         $this->search(['query' => 'sin', 'version' => 'TEST1', 'semantic_weight' => '0']);
     }
 
+    public function testOnlyCommonWordsRunTheSemanticLegButAreRefusedWithoutIt(): void
+    {
+        $this->seedSemantic();
+        $body = $this->search(['query' => 'these', 'version' => 'TEST1', 'model' => 'minilm']);
+        self::assertSame(['TEST1 2:1:1', 'TEST1 1:1:5'], self::refs($body));
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('common words');
+        $this->search(['query' => 'these', 'version' => 'TEST1', 'semantic_weight' => '0']);
+    }
+
     public function testDefaultModelIsLabse(): void
     {
         $pdo = $this->getConnection();

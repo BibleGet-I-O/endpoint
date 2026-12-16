@@ -239,7 +239,7 @@ Both `GET` and `POST` requests are supported. The endpoint is [CORS enabled](htt
   * `boolean`: full-text search with native PostgreSQL operators (`&`, `|`, `!`, `<->`, `:*`).
   * `exact`: regex word-boundary match (no stemming, no minimum length).
 * **`exactmatch`**: *(legacy, optional)* `exactmatch=true` is preserved as an alias for `match=exact`. Accepts both string values (`"true"`, `"false"`) and native booleans in JSON request bodies. New code should use `match` directly.
-* **`version`**: *(required)* the Bible version to search in. Comma-separated values (e.g. `NABRE,CEI2008`) search across multiple versions; results from each share a per-version `canonical_order` partition. All listed versions must share the same `ts_language` — mixed-language requests return a `400` because querying English text against an Italian dictionary returns silent zero results otherwise.
+* **`version`**: *(required)* the Bible version to search in. Comma-separated values (e.g. `NABRE,CEI2008`) search across multiple versions; results from each share a per-version `canonical_order` partition. All listed versions must share the same `ts_language` — mixed-language requests return a `422` because querying English text against an Italian dictionary returns silent zero results otherwise.
 * **`return`**: *(optional)* indicates the format in which the structured data should be returned. This parameter takes one of three values: `json`, `xml`, or `html`. If left out, this parameter will default to `json`. Rather than using this parameter, it is recommended to set the **`Accept`** header to the desired type for the response data. The **Accept** header can be set to **`application/json`**, **`application/xml`**, or **`text/html`**.
 
 

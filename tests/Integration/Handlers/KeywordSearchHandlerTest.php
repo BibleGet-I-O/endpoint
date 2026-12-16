@@ -545,6 +545,38 @@ class KeywordSearchHandlerTest extends DatabaseTestCase
         $handler->handle($request);
     }
 
+    /** @return array<string, array{array<string, string>}> */
+    public static function commonWordSearches(): array
+    {
+        return [
+            'one word'     => [['keyword' => 'these']],
+            'several'      => [['keyword' => 'These with']],
+            'a phrase'     => [['keyword' => '"these with"']],
+            'one page'     => [['keyword' => 'these', 'limit' => '10']],
+            'boolean mode' => [['keyword' => 'these & with', 'match' => 'boolean']],
+        ];
+    }
+
+    /** @param array<string, string> $params */
+    #[\PHPUnit\Framework\Attributes\DataProvider('commonWordSearches')]
+    public function testOnlyCommonWordsOfTheLanguageAreRefused(array $params): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessageMatches('/common words.*match=exact/');
+        $this->search([...$params, 'version' => 'TEST1']);
+    }
+
+    public function testCommonWordsAreIgnoredBesideOthersAndFoundByExact(): void
+    {
+        $light = $this->search(['keyword' => 'light', 'version' => 'TEST1']);
+        self::assertNotEmpty($light['results']);
+        self::assertSame($light['results'], $this->search(['keyword' => 'with light', 'version' => 'TEST1'])['results']);
+        self::assertSame([], $this->search(['keyword' => 'zzzzz', 'version' => 'TEST1'])['results']);
+        $this->search(['keyword' => 'these', 'version' => 'TEST1', 'match' => 'exact']);
+        // An edition without a stemmer has no list of common words.
+        $this->search(['keyword' => 'these', 'version' => 'VGCL']);
+    }
+
     // ── The 30-verse copyright cap (TEST2 is copyrighted; "test2" matches 35 of its verses) ──
 
     /** @return array<string, mixed> */

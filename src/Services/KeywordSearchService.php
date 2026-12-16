@@ -25,6 +25,8 @@ class KeywordSearchService
 
     public const SHORT_KEYWORD_MESSAGE = 'Search keyword must be at least 4 characters long (use match=exact for shorter keywords).';
 
+    public const COMMON_WORDS_MESSAGE = 'The search has only common words of the language, which are not searchable. Add another word, or use match=exact on /search/keyword.';
+
     /** @var list<string>|null */
     private static ?array $cachedValidVersions = null;
 
@@ -230,8 +232,7 @@ class KeywordSearchService
     private function matchClause(string $version, string $keyword, string $matchMode, string $tsLanguage): array
     {
         $this->assertValidVersionFormat($version);
-        // tsLanguage must be a safe identifier (letters only)
-        $tsConfig = 'bibleget_' . ( preg_match('/^[a-z]+$/', $tsLanguage) === 1 ? $tsLanguage : 'simple' );
+        $tsConfig = self::tsConfig($tsLanguage);
         $vector   = 'to_tsvector(\'' . $tsConfig . '\', text_plain)';
 
         if ($matchMode === 'exact') {
@@ -253,6 +254,30 @@ class KeywordSearchService
             ];
         }
 
+        [$query, $term, $error] = self::textQuery($keyword, $matchMode, $tsConfig);
+        return [
+            'score'     => 'ts_rank_cd(' . $vector . ', ' . $query . ')',
+            'where'     => $vector . ' @@ ' . $query,
+            'scoreBind' => [$term],
+            'whereBind' => [$term],
+            'error'     => $error,
+        ];
+    }
+
+    /** The folded text search configuration of a language (migration 043); only letters, so safe in SQL. */
+    private static function tsConfig(string $tsLanguage): string
+    {
+        return 'bibleget_' . ( preg_match('/^[a-z]+$/', $tsLanguage) === 1 ? $tsLanguage : 'simple' );
+    }
+
+    /**
+     * The text search query of the `boolean` and `fulltext` modes, its binding and the message when it fails.
+     *
+     * @return array{string, string, string}
+     * @throws ValidationException on a too-short keyword
+     */
+    private static function textQuery(string $keyword, string $matchMode, string $tsConfig): array
+    {
         $boolean   = $matchMode === 'boolean';
         $sanitized = $boolean
             ? ( preg_replace('/[+\-><~*()]+/', '', $keyword) ?? $keyword )
@@ -260,17 +285,30 @@ class KeywordSearchService
         if (mb_strlen($sanitized) < self::MIN_KEYWORD_LENGTH) {
             throw new ValidationException(self::SHORT_KEYWORD_MESSAGE);
         }
-        $query = ( $boolean ? 'to_tsquery' : 'websearch_to_tsquery' ) . '(\'' . $tsConfig . '\', ?)';
-        $term  = $boolean ? $keyword : $sanitized;
         return [
-            'score'     => 'ts_rank_cd(' . $vector . ', ' . $query . ')',
-            'where'     => $vector . ' @@ ' . $query,
-            'scoreBind' => [$term],
-            'whereBind' => [$term],
-            'error'     => $boolean
+            ( $boolean ? 'to_tsquery' : 'websearch_to_tsquery' ) . '(\'' . $tsConfig . '\', ?)',
+            $boolean ? $keyword : $sanitized,
+            $boolean
                 ? 'Invalid boolean search expression. Use operators like & (AND), | (OR), ! (NOT).'
                 : 'Full-text search failed. Please try a different keyword.',
         ];
+    }
+
+    /**
+     * Refuses a search with nothing to look for: only common words (stop words) of the language, which PostgreSQL
+     * leaves out of the query. Its empty result would read as if no verse had them.
+     *
+     * @throws ValidationException
+     */
+    public function assertSearchable(string $keyword, string $matchMode, string $tsLanguage): void
+    {
+        if ($matchMode === 'exact') {
+            return;
+        }
+        [$query, $term, $error] = self::textQuery($keyword, $matchMode, self::tsConfig($tsLanguage));
+        if (StringUtils::asInt($this->run('SELECT numnode(' . $query . ')', [$term], $error)->fetchColumn()) === 0) {
+            throw new ValidationException(self::COMMON_WORDS_MESSAGE);
+        }
     }
 
     /**

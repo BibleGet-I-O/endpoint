@@ -121,6 +121,9 @@ class HybridSearchHandler extends AbstractHandler
                 . ' characters long for the keyword leg of hybrid search when semantic_weight is 0.'
             );
         }
+        if (!$runSemantic) {
+            $keywordService->assertSearchable($query, 'fulltext', $tsLanguage);
+        }
 
         $versionIndexes = [];
         foreach ($validatedVersions as $v) {
