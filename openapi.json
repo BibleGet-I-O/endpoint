@@ -1148,7 +1148,7 @@
                     {
                         "name": "version",
                         "in": "query",
-                        "description": "Bible version sigla. Comma-separated values (e.g. `NABRE,CEI2008`) search across multiple versions; results from each share a per-version `canonical_order` partition. All listed versions must share the same `ts_language` — mixed-language requests return 400.",
+                        "description": "Bible version sigla. Comma-separated values (e.g. `NABRE,CEI2008`) search across multiple versions; results from each share a per-version `canonical_order` partition. All listed versions must share the same `ts_language` — mixed-language requests return 422.",
                         "required": true,
                         "schema": {
                             "type": "string"
@@ -1424,7 +1424,7 @@
                     {
                         "name": "version",
                         "in": "query",
-                        "description": "Bible version sigla. Comma-separated values (e.g. `NABRE,CEI2008`) search across multiple versions; results from each version share a per-version `canonical_order` partition. All listed versions must share the same `ts_language` (English text against an Italian dictionary returns silent zero results otherwise) — mixed-language requests return 400.",
+                        "description": "Bible version sigla. Comma-separated values (e.g. `NABRE,CEI2008`) search across multiple versions; results from each version share a per-version `canonical_order` partition. All listed versions must share the same `ts_language` (English text against an Italian dictionary returns silent zero results otherwise) — mixed-language requests return 422.",
                         "required": true,
                         "schema": {
                             "type": "string"
