@@ -1284,6 +1284,9 @@
                     "415": {
                         "description": "Unsupported media type. Will be returned if a content type other than `application/json`,`application/xml` or `text/html` is requested."
                     },
+                    "422": {
+                        "description": "Validation error: missing or invalid parameters, versions of different languages, a keyword shorter than 4 characters, or only common words of the edition's language (the last two except with `exactmatch=true`)"
+                    },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
                     }
@@ -1385,6 +1388,9 @@
                     },
                     "415": {
                         "description": "Unsupported media type. Will be returned if a content type other than `application/json`,`application/xml` or `text/html` is requested."
+                    },
+                    "422": {
+                        "description": "Validation error: missing or invalid parameters, versions of different languages, a keyword shorter than 4 characters, or only common words of the edition's language (the last two except with `exactmatch=true`)"
                     },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
