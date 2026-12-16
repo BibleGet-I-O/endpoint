@@ -140,15 +140,31 @@ class StatisticsRepository
     }
 
     /**
-     * @return array{applications: int, installations_active_30d: int}
+     * Who uses the API: developer projects, without this project's own (is_system, is_internal), and the plugin
+     * installations seen in the last 30 days, in all and per plugin, most first. A plugin with an active client key is
+     * listed even with no installation, so a newly released one shows 0.
+     *
+     * @return array{applications: int, installations_active_30d: int, installations_by_plugin: list<array{plugin: string, active_30d: int}>}
      */
     public function community(): array
     {
-        $apps  = $this->db->query("SELECT count(*) FROM applications WHERE status = 'approved' AND is_active AND NOT is_system");
-        $insts = $this->db->query("SELECT count(*) FROM installations WHERE is_active AND last_seen_at >= now() - interval '30 days'");
+        $apps    = $this->db->query("SELECT count(*) FROM applications WHERE status = 'approved' AND is_active AND NOT is_system AND NOT is_internal");
+        $rows    = $this->db->query(
+            "SELECT c.plugin, count(i.id) AS active_30d
+             FROM client_keys c
+             LEFT JOIN installations i ON i.client_key_id = c.id AND i.is_active AND i.last_seen_at >= now() - interval '30 days'
+             GROUP BY c.plugin
+             HAVING bool_or(c.is_active) OR count(i.id) > 0
+             ORDER BY active_30d DESC, c.plugin"
+        );
+        $plugins = [];
+        foreach ($rows === false ? [] : Cast::rows($rows->fetchAll()) as $r) {
+            $plugins[] = ['plugin' => Cast::string($r['plugin']), 'active_30d' => Cast::int($r['active_30d'])];
+        }
         return [
             'applications'             => $apps === false ? 0 : Cast::int($apps->fetchColumn()),
-            'installations_active_30d' => $insts === false ? 0 : Cast::int($insts->fetchColumn()),
+            'installations_active_30d' => array_sum(array_column($plugins, 'active_30d')),
+            'installations_by_plugin'  => $plugins,
         ];
     }
 

@@ -9,7 +9,8 @@
  * The key is an ordinary project key: scope read, the default limit of 1000 requests an hour, on its own
  * application "BibleGet live tests". The application is owned by the non-person id `bibleget-live-tests`, created
  * and approved on the first run, and reused on later ones. Unlike the website's keys it is not exempt from rate
- * limiting, so the suite goes through the limits real clients meet. The plaintext key goes to stdout and is never
+ * limiting, so the suite goes through the limits real clients meet; is_internal leaves the application out of the public
+ * count of developer projects (GET /statistics). The plaintext key goes to stdout and is never
  * stored: pipe it straight into the deploy workflow's secret, without showing it:
  *
  *   ... php scripts/mint-live-test-key.php | gh secret set BIBLEGET_LIVE_API_KEY --env staging
@@ -63,8 +64,8 @@ try {
     }
     if (!is_string($appId)) {
         $stmt = $db->prepare(
-            "INSERT INTO applications (zitadel_user_id, name, description, status, reviewed_by, reviewed_at)
-             VALUES (:o, :n, 'The live test suite run after each staging deploy (tests/Live)', 'approved', 'system', now())
+            "INSERT INTO applications (zitadel_user_id, name, description, status, is_internal, reviewed_by, reviewed_at)
+             VALUES (:o, :n, 'The live test suite run after each staging deploy (tests/Live)', 'approved', TRUE, 'system', now())
              RETURNING id"
         );
         $stmt->execute([':o' => LIVE_TEST_OWNER, ':n' => LIVE_TEST_APPLICATION]);
